@@ -8,7 +8,7 @@ const TOUR_MS = 11000;
 
 // loop 會首尾相接；其餘的動作來回播放，hold 是兩端停留的毫秒數
 const CLIPS = {
-  sleep: {ms: 2600, hold: [500, 500], alt: "側睡的人，身體裡是星空和夜晚的山"},
+  sleep: {ms: 2600, hold: [500, 500], alt: "仰睡的人，身體裡是夜晚的山林"},
   deadlift: {ms: 1250, hold: [550, 700], alt: "做硬舉的人，身體裡是山稜"},
   step: {name: "踏板", ms: 620, hold: [90, 180], alt: "踩上踏板並抬膝的人"},
   bike: {name: "飛輪", ms: 1000, loop: true, alt: "騎飛輪的人"},
@@ -47,7 +47,7 @@ function load(name) {
   const n = tracks[name].head.length;
   const list = Array.from({length: n}, (_, i) => {
     const image = new Image();
-    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp`;
+    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp?v=4`;
     return image;
   });
   return frames[name] = list;
@@ -245,7 +245,7 @@ function inbody() {
   $("stats").replaceChildren(...[["骨骼肌", "muscle", "kg", 1], ["體脂率", "fat", "%", 1], ["體重", "weight", "kg", 1], ["內臟脂肪", "visceral", "級", 0]].map(([label, key, unit, d]) =>
     el("div", {}, el("dt", {}, label), el("dd", {}, num(last[key], d), el("small", {}, unit)), el("dd", {class: "since"}, `比 ${ym(first)} ${signed(last[key] - first[key], d)}`))));
   $("arms").replaceChildren(...[["左臂", arms.left, "84%"], ["右臂", arms.right, "16%"]].map(([label, a, x]) =>
-    el("div", {class: "tag", style: `left:${x};top:27%`}, el("b", {}, `標準的 ${num(a.standard)}%`), `${label} ${num(a.kg, 2)} kg`)));
+    el("div", {class: "tag", style: `left:${x};top:${label === "左臂" ? 44 : 36}%`}, el("b", {}, `標準的 ${num(a.standard)}%`), `${label} ${num(a.kg, 2)} kg`)));
   const spans = data.between.map((b, i) => ({b, from: records[i], to: records[i + 1]}));
   const label = (text, unit) => el("span", {}, text, el("small", {}, unit));
   const row = (label, cell, cls) => el("tr", cls ? {class: cls} : {}, el("th", {scope: "row"}, label), ...spans.map(cell));
