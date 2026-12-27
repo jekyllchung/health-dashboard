@@ -30,6 +30,14 @@ CATEGORIES = {
     "outdoor": {"indoor_running", "outdoor_running", "outdoor_walking",
                 "outdoor_hiking", "outdoor_riding"},
 }
+# 入口頁把運動分成三類；不屬於這三類的（例如體感遊戲）只算在完整數據裡
+GROUPS = {
+    "strength": CATEGORIES["barbell"],
+    "aerobic": CATEGORIES["step"] | CATEGORIES["bike"] | CATEGORIES["swim"]
+    | CATEGORIES["outdoor"] | {"boxing", "kickboxing", "aerobics", "mixed_aerobics",
+                               "high_interval_training", "rope_skipping"},
+    "mind": CATEGORIES["yoga"],
+}
 CATEGORY_OF = {key: cat for cat, keys in CATEGORIES.items() for key in keys}
 ZONES = ("warm_up", "fat_burning", "aerobic", "anaerobic", "extreme")
 OUTDOOR = {"outdoor_running", "outdoor_walking", "outdoor_hiking", "outdoor_riding"}
@@ -203,6 +211,69 @@ def summarise(label, first, days, daily, nights, workouts):
     return row
 
 
+def overview(first, last, daily, nights, workouts):
+    """一段期間（含頭尾）的三類運動與睡眠，運動換算成每週。"""
+    weeks = ((last - first).days + 1) / 7
+    out = {}
+    for group, keys in GROUPS.items():
+        done = [w for w in workouts if w["key"] in keys and first <= w["day"] <= last]
+        beats = [w for w in done if w["hr"]]
+        beat_seconds = sum(w["seconds"] for w in beats)
+        out[group] = {
+            "times": round(len(done) / weeks, 2),
+            "minutes": round(sum(w["seconds"] for w in done) / 60 / weeks),
+            "hr": round(sum(w["hr"] * w["seconds"] for w in beats) / beat_seconds)
+            if beat_seconds else None,
+        }
+    main = [n for d, n in nights.items() if first <= d <= last and n["night"] > 0]
+    staged = [n for n in main if n["rem"] > 0]
+    out["sleep"] = {
+        "hours": mean((n["night"] / 60 for n in main), 2),
+        "goal": round(100 * sum(n["night"] >= SLEEP_GOAL for n in main) / len(main)),
+        "stages": [round(100 * sum(n[s] for n in staged)
+                         / sum(n["deep"] + n["rem"] + n["light"] for n in staged))
+                   for s in ("deep", "rem", "light")] if len(staged) > len(main) / 2 else None,
+    }
+    rhr = [v["avg_rhr"] for d, v in daily["heart_rate"].items()
+           if first <= d <= last and v["avg_rhr"] > 0]
+    out["rhr"] = mean(rhr, 1)
+    return out
+
+
+def build_home(last, daily, nights, workouts):
+    """入口頁：近一年、前一年、近 90 天、逐月趨勢，以及兩次 InBody 之間的運動與睡眠。"""
+    span = lambda a, b: overview(a, b, daily, nights, workouts)
+    year = timedelta(days=364)
+    now = last - year + timedelta(days=1)
+    before = max(START, now - year)
+    trend = []
+    first = START.replace(day=1) + timedelta(days=31)
+    first = first.replace(day=1)
+    while first <= last:
+        following = (first + timedelta(days=32)).replace(day=1)
+        end = min(following - timedelta(days=1), last)
+        if (end - first).days + 1 >= 7:
+            m = span(first, end)
+            trend.append({"k": first.strftime("%Y-%m"), "sleep": m["sleep"]["hours"],
+                          "strength": m["strength"]["times"],
+                          "aerobic": m["aerobic"]["minutes"], "mind": m["mind"]["minutes"]})
+        first = following
+    body = json.loads(Path(__file__).with_name("inbody.json").read_text(encoding="utf-8"))
+    dates = [date.fromisoformat(r["date"]) for r in body["records"]]
+    between = [span(a, b - timedelta(days=1)) if a >= START else None
+               for a, b in zip(dates, dates[1:])]
+    return {
+        "now": span(now, last),
+        "before": span(before, now - timedelta(days=1)),
+        "recent": span(last - timedelta(days=89), last),
+        "trend": trend,
+        "inbody": body,
+        "between": [b and {"sleep": b["sleep"]["hours"], "strength": b["strength"]["times"],
+                           "aerobic": b["aerobic"]["minutes"], "mind": b["mind"]["minutes"]}
+                    for b in between],
+    }
+
+
 def build(root):
     daily = load_daily(root)
     # 匯出當天通常還沒過完，不列入
@@ -229,6 +300,7 @@ def build(root):
         details[name] = sport_details([w for w in workouts if since <= w["day"] <= last])
 
     return {
+        "home": build_home(last, daily, nights, workouts),
         "details": details,
         "through": last.isoformat(),
         "month": rows(months, lambda d: d.strftime("%Y-%m")),

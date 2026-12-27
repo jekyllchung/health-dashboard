@@ -1,0 +1,12 @@
+{
+  "records": [
+    {"date": "2024-05-03", "weight": 60.3, "muscle": 24, "fat": 25.4, "visceral": 6},
+    {"date": "2025-02-21", "weight": 57.5, "muscle": 26.5, "fat": 16.4, "visceral": 3},
+    {"date": "2025-06-03", "weight": 55.8, "muscle": 25.2, "fat": 18.1, "visceral": 3},
+    {"date": "2026-12-25", "weight": 59.2, "muscle": 26.6, "fat": 18.8, "visceral": 4}
+  ],
+  "arms": {"left": {"kg": 2.30, "standard": 81.7}, "right": {"kg": 2.38, "standard": 84.6}},
+  "headline": "槓鈴練得比較多的那段，肌肉也回來了",
+  "note": "「–」是手環配戴不連續，資料不足。2026 年換了 InBody 機型，小幅差異可能來自機器。這裡只有三段期間，看得出同時發生，還不能說是因果。",
+  "muscle_range": [27.5, 33.5]
+}
