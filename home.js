@@ -73,13 +73,15 @@ function tagsFor(name) {
   const {now, inbody} = data, last = inbody.records.at(-1), sport = data.details12;
   const count = keys => keys.reduce((s, k) => s + (sport[k]?.[0] || 0), 0);
   const heart = [`${now.aerobic.hr}`, "有氧平均心率"];
+  // 踏板、Ubound、Strong Nation 在手環上都記成踏步，分不開，所以三個畫面顯示同一個合計
+  const steps = [`${count(["step_training", "stepper"])} 次`, "近一年踏步類合計"];
   return {
     sleep: [["head", [20, 27], `${now.sleep.stages[0]}% 深睡`, `${now.sleep.stages[1]}% 快速動眼期`], ["heart", [66, 30], num(now.rhr, 1), "靜止心率"]],
     deadlift: [["arm", [17, 24], `${num(inbody.arms.left.standard)}–${num(inbody.arms.right.standard)}%`, "手臂肌肉占標準"], ["heart", [82, 20], `${last.muscle} kg`, "骨骼肌"]],
-    step: [["heart", [18, 24], ...heart], ["thighL", [84, 46], `${count(["step_training", "stepper"])} 次`, "近 12 個月踏步"]],
+    step: [["heart", [18, 24], ...heart], ["thighL", [84, 46], ...steps]],
     bike: [["heart", [18, 24], ...heart], ["thigh", [15, 62], `${count(["indoor_riding", "spinning_bike"])} 次`, "近 12 個月飛輪"]],
-    ubound: [["heart", [18, 26], ...heart], ["thighL", [84, 40], `${num(now.aerobic.times, 1)} 次`, "每週有氧"]],
-    strong: [["heart", [16, 26], ...heart], ["thighL", [84, 64], `${num(now.aerobic.times, 1)} 次`, "每週有氧"]],
+    ubound: [["heart", [18, 26], ...heart], ["thighL", [84, 40], ...steps]],
+    strong: [["heart", [16, 26], ...heart], ["thighL", [84, 64], ...steps]],
     tree: [["heart", [17, 40], `${now.mind.hr}`, "平均心率"], ["thighL", [84, 44], `${num(now.mind.times, 1)} 次`, "每週瑜珈・伸展"]],
     warrior: [["head", [22, 18], `${now.mind.hr}`, "平均心率"], ["thighL", [84, 22], `${num(now.mind.times, 1)} 次`, "每週瑜珈・伸展"]],
   }[name];
@@ -166,7 +168,7 @@ function panel(id) {
       `${change}${num(Math.abs(gap), 1)} 次。WHO 建議每週至少 2 天肌力訓練，這裡只算槓鈴。`,
       [["離目標", met(id) ? "已達標" : `差 ${num(m.target - now.strength.times, 1)} 次／週`], ["每次時間", `${num(now.strength.minutes / now.strength.times)} 分`], ["每週時間", `${num(now.strength.minutes)} 分`]]],
     aerobic: () => {
-      const names = {踏步: ["step_training", "stepper"], 飛輪: ["indoor_riding", "spinning_bike"], 跑步: ["indoor_running", "outdoor_running"], 游泳: ["pool_swimming"]};
+      const names = {踏步類: ["step_training", "stepper"], 飛輪: ["indoor_riding", "spinning_bike"], 跑步: ["indoor_running", "outdoor_running"], 游泳: ["pool_swimming"]};
       const top = Object.entries(names).map(([k, v]) => [k, v.reduce((s, x) => s + (data.details12[x]?.[1] || 0), 0) / 60]).sort((a, b) => b[1] - a[1]).slice(0, 3);
       return [met(id) ? `是建議量的 ${num(now.aerobic.minutes / m.target, 1)} 倍` : `每週還差 ${num(m.target - now.aerobic.minutes)} 分鐘`,
         `${change}${num(Math.abs(gap))} 分鐘。WHO 建議每週至少 150 分鐘中等強度有氧。`,
@@ -177,7 +179,7 @@ function panel(id) {
       [["近 90 天平均", `${num(recent.mind.minutes)} 分／週`], ["平均心率", `${now.mind.hr} 下／分`], ["有氧時心率", `${now.aerobic.hr} 下／分`]]],
   }[id]();
   const facts = el("dl", {class: "facts"}, ...text[2].map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v))));
-  $("panel").replaceChildren(el("h2", {}, text[0]), el("p", {}, text[1]), facts, trend(id));
+  $("panel").replaceChildren(el("h2", {}, text[0]), el("p", {}, text[1]), facts, ...(id === "aerobic" ? [el("p", {class: "remark"}, "踏板、Ubound 和 Strong Nation 在手環上都記成踏步，所以踏步類是三項合計。")] : []), trend(id));
   $("panel").setAttribute("aria-labelledby", `mode-${id}`);
 }
 
