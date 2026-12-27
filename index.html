@@ -171,7 +171,7 @@ function chart(id, rows, {series, line, zero = true, ref, max, digits = 0, unit 
   const values = rows.map(total);
   const known = values.filter(v => v != null);
   if (!known.length) { box.append(el("p", {class: "none"}, "這段期間沒有數據")); return; }
-  const width = box.clientWidth, pad = {l: 44, r: line ? 44 : 8, t: 18, b: 26};
+  const width = Math.max(240, box.clientWidth), pad = {l: 44, r: line ? 44 : 8, t: 18, b: 26};
   const W = width - pad.l - pad.r, H = height - pad.t - pad.b;
   const lo = zero ? 0 : Math.min(...known, ref ?? Infinity), hi = max ?? Math.max(...known, ref ?? 0);
   const ys = ticks(lo, hi), y0 = ys[0], y1 = ys[ys.length - 1];
@@ -308,7 +308,7 @@ function typeBars(rows) {
     hours: rows.reduce((s, r) => s + (r.sports[key]?.[1] || 0), 0) / 60,
     n: rows.reduce((s, r) => s + (r.sports[key]?.[0] || 0), 0)}))
     .filter(s => s.n).sort((a, b) => (a.key === "other") - (b.key === "other") || b.hours - a.hours);
-  const width = box.clientWidth, left = 126, right = 48, rowH = 28;
+  const width = Math.max(240, box.clientWidth), left = 126, right = 48, rowH = 28;
   const top = Math.max(...sums.map(s => s.hours));
   const root = svg("svg", {viewBox: `0 0 ${width} ${rowH * sums.length}`, height: rowH * sums.length, role: "img",
     "aria-label": sums.map(s => `${s.label} ${num(s.hours)} 小時，${s.n} 次`).join("；")}, box);
