@@ -8,22 +8,31 @@ const TOUR_MS = 11000;
 
 // loop 會首尾相接；其餘的動作來回播放，hold 是兩端停留的毫秒數
 const CLIPS = {
-  sleep: {ms: 2600, hold: [500, 500], alt: "仰睡的人，身體裡是夜晚的山林"},
-  deadlift: {ms: 1250, hold: [550, 700], alt: "做硬舉的人，身體裡是山稜"},
-  step: {name: "踏板", ms: 620, hold: [90, 180], alt: "踩上踏板並抬膝的人"},
+  sleep: {ms: 2600, hold: [500, 500], alt: "穿著月亮星星睡衣仰睡的人"},
+  deadlift: {ms: 1250, hold: [550, 700], alt: "穿無袖上衣和運動鞋做硬舉的人，衣服上是夕陽下的山"},
+  step: {name: "踏板", ms: 620, hold: [90, 180], alt: "穿運動服和運動鞋踩上踏板並抬膝的人"},
   bike: {name: "飛輪", ms: 1000, loop: true, alt: "騎飛輪的人"},
   ubound: {name: "Ubound", ms: 1300, loop: true, alt: "在彈跳床上抬膝的人"},
   strong: {name: "Strong Nation", ms: 330, hold: [420, 200], alt: "出拳的人"},
-  tree: {name: "樹式", ms: 1500, hold: [350, 3600], alt: "做瑜珈樹式的人，身體裡是晨光中的山林"},
-  warrior: {name: "戰士式", ms: 1500, hold: [350, 3600], alt: "做瑜珈戰士二式的人"},
+  tree: {name: "樹式", ms: 1500, hold: [350, 3600], alt: "穿蓮花圖案瑜珈服、光腳做樹式的人"},
+  warrior: {name: "戰士式", ms: 1500, hold: [350, 3600], alt: "穿蓮花圖案瑜珈服、光腳做戰士二式的人"},
 };
 const MODES = {
-  sleep: {name: "睡眠", clips: ["sleep"], unit: "小時／晚", digits: 1, target: 7, value: x => x.sleep.hours, trend: "每晚睡眠，單位為小時"},
+  sleep: {name: "睡眠", clips: ["sleep"], unit: "小時／晚", digits: 1, target: 7, value: x => x.sleep?.hours, trend: "每晚睡眠，單位為小時"},
   strength: {name: "阻力運動", clips: ["deadlift"], unit: "次／週", digits: 1, target: 2, value: x => x.strength.times, trend: "每週槓鈴次數"},
   aerobic: {name: "有氧運動", clips: ["step", "bike", "ubound", "strong"], unit: "分／週", digits: 0, target: 150, value: x => x.aerobic.minutes, trend: "每週有氧時間，單位為分鐘"},
   mind: {name: "身心運動", clips: ["tree", "warrior"], unit: "分／週", digits: 0, value: x => x.mind.minutes, trend: "每週瑜珈與伸展時間，單位為分鐘"},
 };
+// before：和哪一期比較；bars：趨勢圖最多畫幾期
+const UNITS = {
+  week: {name: "週", before: "前一週", bars: 26},
+  month: {name: "月", before: "前一個月", bars: 24},
+  quarter: {name: "季", before: "前一季", bars: 12},
+  year: {name: "年", before: "前一年"},
+};
+const NEW_SENSING = "2026-01-26";  // 從這天起手環量到的平均心率整體變低
 const ids = Object.keys(MODES);
+let unit = "year", at = -1;  // 目前選的期間
 let data, tracks, mode = "sleep", clip = "sleep", touring = !still.matches, tourStart = 0;
 const frames = {};
 
@@ -40,14 +49,21 @@ function svg(tag, attrs, parent, text) {
   parent.append(node);
   return node;
 }
-const met = (id, x = data.now) => !MODES[id].target || MODES[id].value(x) >= MODES[id].target;
+const rows = () => data.periods[unit];
+const now = () => rows()[at];
+const known = id => MODES[id].value(now()) != null;
+const met = id => !MODES[id].target || MODES[id].value(now()) >= MODES[id].target;
+function periodName(r, u = unit) {
+  const [y, m, d] = r.start.split("-").map(Number);
+  return {week: `${y}/${m}/${d} 起的一週`, month: `${y} 年 ${m} 月`, quarter: `${y} 年第 ${(m + 2) / 3} 季`, year: `${y} 年`}[u];
+}
 
 function load(name) {
   if (frames[name]) return frames[name];
   const n = tracks[name].head.length;
   const list = Array.from({length: n}, (_, i) => {
     const image = new Image();
-    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp?v=4`;
+    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp?v=6`;
     return image;
   });
   return frames[name] = list;
@@ -70,20 +86,22 @@ function frameAt(name, t) {
 
 // 每個標籤：[身體部位, 標籤位置 %, 主要文字, 說明]
 function tagsFor(name) {
-  const {now, inbody} = data, last = inbody.records.at(-1), sport = data.details12;
-  const count = keys => keys.reduce((s, k) => s + (sport[k]?.[0] || 0), 0);
-  const heart = [`${now.aerobic.hr}`, "有氧平均心率"];
+  const x = now(), {inbody} = data, last = inbody.records.at(-1);
+  const count = k => `${x.sports[k]?.[0] || 0} 次`;
+  const heart = [num(x.aerobic.hr), "有氧平均心率"];
   // 踏板、Ubound、Strong Nation 在手環上都記成踏步，分不開，所以三個畫面顯示同一個合計
-  const steps = [`${count(["step_training", "stepper"])} 次`, "近一年踏步類合計"];
+  const steps = [count("step"), "踏步類合計"];
+  const calm = [num(x.mind.hr), "平均心率"], often = [`${num(x.mind.times, 1)} 次`, "每週瑜珈・伸展"];
+  const deep = x.sleep?.stages ? [`${x.sleep.stages[0]}% 深睡`, `${x.sleep.stages[1]}% 快速動眼期`] : [`${num(x.sleep?.hours, 1)} 小時`, "每晚睡眠"];
   return {
-    sleep: [["head", [20, 27], `${now.sleep.stages[0]}% 深睡`, `${now.sleep.stages[1]}% 快速動眼期`], ["heart", [66, 30], num(now.rhr, 1), "靜止心率"]],
+    sleep: [["head", [20, 27], ...deep], ["heart", [66, 30], num(x.heart?.rest, 1), "安靜心率"]],
     deadlift: [["arm", [17, 24], `${num(inbody.arms.left.standard)}–${num(inbody.arms.right.standard)}%`, "手臂肌肉占標準"], ["heart", [82, 20], `${last.muscle} kg`, "骨骼肌"]],
     step: [["heart", [18, 24], ...heart], ["thighL", [84, 46], ...steps]],
-    bike: [["heart", [18, 24], ...heart], ["thigh", [15, 62], `${count(["indoor_riding", "spinning_bike"])} 次`, "近 12 個月飛輪"]],
+    bike: [["heart", [18, 24], ...heart], ["thigh", [15, 62], count("bike"), "飛輪"]],
     ubound: [["heart", [18, 26], ...heart], ["thighL", [84, 40], ...steps]],
     strong: [["heart", [16, 26], ...heart], ["thighL", [84, 64], ...steps]],
-    tree: [["heart", [17, 40], `${now.mind.hr}`, "平均心率"], ["thighL", [84, 44], `${num(now.mind.times, 1)} 次`, "每週瑜珈・伸展"]],
-    warrior: [["head", [22, 18], `${now.mind.hr}`, "平均心率"], ["thighL", [84, 22], `${num(now.mind.times, 1)} 次`, "每週瑜珈・伸展"]],
+    tree: [["heart", [17, 40], ...calm], ["thighL", [84, 44], ...often]],
+    warrior: [["head", [22, 18], ...calm], ["thighL", [84, 22], ...often]],
   }[name];
 }
 
@@ -103,8 +121,8 @@ function setClip(name) {
   });
   for (const b of $("clips").children) b.setAttribute("aria-pressed", b.dataset.clip === name);
 }
-function draw(now) {
-  const i = frameAt(clip, now - clipStart), image = load(clip)[i];
+function draw(time) {
+  const i = frameAt(clip, time - clipStart), image = load(clip)[i];
   if (i !== shown && image.complete && image.naturalWidth) {
     shown = i;
     const c = $("figure"), size = Math.round(c.clientWidth * Math.min(2, devicePixelRatio || 1));
@@ -119,73 +137,93 @@ function draw(now) {
       t.line.setAttribute("d", `M${x},${y}L${x + (t.x - x) * .45},${t.y}L${t.x},${t.y}`);
     }
   }
-  if (touring && !document.hidden && now - tourStart > TOUR_MS) setMode(ids[(ids.indexOf(mode) + 1) % ids.length], now);
+  if (touring && !document.hidden && time - tourStart > TOUR_MS) setMode(ids[(ids.indexOf(mode) + 1) % ids.length], time);
   if (!still.matches) {
     // 沒有手動選動作時，同一類的動作輪流出現
-    const list = MODES[mode].clips, turn = Math.floor((now - tourStart) / (TOUR_MS / list.length)) % list.length;
+    const list = MODES[mode].clips, turn = Math.floor((time - tourStart) / (TOUR_MS / list.length)) % list.length;
     if (touring && list[turn] !== clip) setClip(list[turn]);
   }
   if (!still.matches || shown < 0) requestAnimationFrame(draw);
 }
 
 function ring() {
-  const m = MODES[mode], part = m.target ? Math.min(1, m.value(data.now) / m.target) : 0, root = $("ring");
+  const m = MODES[mode], part = m.target ? Math.min(1, (m.value(now()) || 0) / m.target) : 0, root = $("ring");
   root.replaceChildren();
   svg("circle", {class: "base", cx: 50, cy: 50, r: 41}, root);
   for (let i = 0; i < 120; i++) {
     const a = i / 60 * Math.PI - Math.PI / 2, on = i < Math.round(part * 120), r = on ? 44.6 : i % 10 ? 42.6 : 43.6;
     svg("line", {class: on ? "on" : "tick", x1: 50 + 42 * Math.cos(a), y1: 50 + 42 * Math.sin(a), x2: 50 + r * Math.cos(a), y2: 50 + r * Math.sin(a)}, root);
   }
-  $("ringNote").textContent = m.target ? `外圈金色是達成目標的比例：${num(100 * m.value(data.now) / m.target)}%` : "這一類沒有通用的時間目標";
+  $("ringNote").textContent = m.target ? known(mode) ? `外圈金色是達成目標的比例：${num(100 * m.value(now()) / m.target)}%` : "這段期間的紀錄不夠" : "這一類沒有通用的時間目標";
 }
 
 function trend(id) {
-  const m = MODES[id], rows = data.trend, W = $("panel").clientWidth, H = 112, top = Math.max(m.target || 0, ...rows.map(r => r[id])) * 1.08;
-  const Y = v => 92 - 86 * v / top, band = W / rows.length;
+  // 以年為單位時改畫每個月，才看得出一年裡的起伏
+  const m = MODES[id], u = unit === "year" ? "month" : unit, all = data.periods[u], size = UNITS[u].bars, chosen = now();
+  const inside = r => r.start >= chosen.start && r.end <= chosen.end, middle = all.findIndex(inside);
+  const from = Math.max(0, Math.min((unit === "year" ? all.findLastIndex(inside) + 1 - size : middle - (size >> 1)), all.length - size)), shown = all.slice(from, from + size);
+  const W = Math.max(240, $("panel").clientWidth), H = 112, top = Math.max(m.target || 0, ...shown.map(r => m.value(r) || 0)) * 1.08 || 1;
+  const Y = v => 92 - 86 * v / top, band = Math.min(90, W / shown.length), w = Math.min(44, band * .7);
   const box = document.createElementNS(NS, "svg");
   box.setAttribute("viewBox", `0 0 ${W} ${H}`);
   box.setAttribute("role", "img");
-  box.setAttribute("aria-label", `${m.trend}：${rows.map(r => `${r.k} ${num(r[id], m.digits)}`).join("，")}`);
-  rows.forEach((r, i) => {
-    const g = svg("g", {}, box);
-    svg("title", {}, g, `${r.k.replace("-", " 年 ").replace(/ 0/, " ")} 月：${num(r[id], m.digits)} ${m.unit}`);
-    svg("rect", {x: band * i, y: 0, width: band, height: 92, style: "fill:transparent"}, g);
-    svg("rect", {class: i >= rows.length - 3 ? "now" : "", x: band * i + band * .15, y: Y(r[id]), width: band * .7, height: 92 - Y(r[id]), rx: 2}, g);
-    if (r.k.endsWith("-01") || i === rows.length - 1) svg("text", {x: band * i + (i ? band / 2 : 2), y: 108, "text-anchor": i ? i === rows.length - 1 ? "end" : "middle" : "start"}, box, i === rows.length - 1 ? `${+r.k.slice(5)} 月` : `${r.k.slice(0, 4)}/1`);
+  box.setAttribute("aria-label", `${m.trend}：${shown.map(r => `${periodName(r, u)} ${num(m.value(r), m.digits)}`).join("，")}`);
+  let labelled = -99;
+  shown.forEach((r, i) => {
+    const v = m.value(r) || 0, X = band * (i + .5), g = svg("g", {class: "bar"}, box);
+    svg("title", {}, g, `${periodName(r, u)}：${num(m.value(r), m.digits)} ${m.unit}`);
+    svg("rect", {class: "hit", x: band * i, y: 0, width: band, height: H}, g);
+    svg("rect", {class: inside(r) ? "now" : "", x: X - w / 2, y: Y(v), width: w, height: 92 - Y(v), rx: 2}, g);
+    g.addEventListener("click", () => { stopTour(); choose(u, from + i); });
+    const [y, mo] = r.start.split("-").map(Number), prev = shown[i - 1]?.start.split("-").map(Number);
+    const text = {week: prev?.[1] !== mo && `${prev?.[0] !== y ? `${y}/` : ""}${mo}${prev?.[0] !== y ? "" : " 月"}`, month: (i === 0 || mo === 1) && `${y}/${mo}`,
+      quarter: `${prev?.[0] !== y ? `${y} ` : ""}Q${(mo + 2) / 3}`}[u];
+    if (text && X - labelled > 46 && X < W - 12) { labelled = X; svg("text", {x: Math.max(X, 20), y: 108, "text-anchor": "middle"}, box, text); }
   });
-  if (m.target) svg("line", {x1: 0, x2: W, y1: Y(m.target), y2: Y(m.target)}, box);
-  return el("div", {class: "trend"}, el("p", {}, `${m.trend}${m.target ? "，虛線是目標" : ""}，金色是最近 3 個月`), box);
+  if (m.target) svg("line", {x1: 0, x2: band * shown.length, y1: Y(m.target), y2: Y(m.target)}, box);
+  return el("div", {class: "trend"}, el("p", {}, `${m.trend}${m.target ? "，虛線是目標" : ""}，金色是所選的期間`), box);
 }
 
 function panel(id) {
-  const {now, before, recent} = data, m = MODES[id], gap = m.value(now) - m.value(before);
-  const change = `比前一年${gap >= 0 ? "多" : "少"} `;
+  const x = now(), prev = rows()[at - 1], m = MODES[id], v = m.value(x), gap = prev && v != null && m.value(prev) != null ? v - m.value(prev) : null;
+  const change = (d, u) => gap == null ? "" : Math.abs(gap) < .5 / 10 ** d ? `和${UNITS[unit].before}差不多。` : `比${UNITS[unit].before}${gap > 0 ? "多" : "少"} ${num(Math.abs(gap), d)} ${u}。`;
+  const beats = hr => hr ? `${hr} 下／分` : "–";
   const text = {
-    sleep: () => [met(id) ? "睡眠達到 7 小時" : `每晚還差 ${num((m.target - now.sleep.hours) * 60)} 分鐘`,
-      `${change}${num(Math.abs(gap), 1)} 小時。成人建議每晚至少 7 小時。`,
-      [["睡滿 7 小時的晚上", `${now.sleep.goal}%`], ["近 90 天平均", `${num(recent.sleep.hours, 1)} 小時`], ["靜止心率", `${num(now.rhr, 1)} 下／分`]]],
-    strength: () => [recent.strength.times < now.strength.times * .75 ? `近 90 天掉到每週 ${num(recent.strength.times, 1)} 次` : met(id) ? "每週練到兩次了" : `每週還差 ${num(m.target - now.strength.times, 1)} 次`,
-      `${change}${num(Math.abs(gap), 1)} 次。WHO 建議每週至少 2 天肌力訓練，這裡只算槓鈴。`,
-      [["離目標", met(id) ? "已達標" : `差 ${num(m.target - now.strength.times, 1)} 次／週`], ["每次時間", `${num(now.strength.minutes / now.strength.times)} 分`], ["每週時間", `${num(now.strength.minutes)} 分`]]],
-    aerobic: () => {
-      const names = {踏步類: ["step_training", "stepper"], 飛輪: ["indoor_riding", "spinning_bike"], 跑步: ["indoor_running", "outdoor_running"], 游泳: ["pool_swimming"]};
-      const top = Object.entries(names).map(([k, v]) => [k, v.reduce((s, x) => s + (data.details12[x]?.[1] || 0), 0) / 60]).sort((a, b) => b[1] - a[1]).slice(0, 3);
-      return [met(id) ? `是建議量的 ${num(now.aerobic.minutes / m.target, 1)} 倍` : `每週還差 ${num(m.target - now.aerobic.minutes)} 分鐘`,
-        `${change}${num(Math.abs(gap))} 分鐘。WHO 建議每週至少 150 分鐘中等強度有氧。`,
-        top.map(([k, h]) => [`${k}，近 12 個月`, `${num(h)} 小時`])];
-    },
-    mind: () => [`每週 ${num(now.mind.times, 1)} 次，讓身體慢下來`,
-      `${change}${num(Math.abs(gap))} 分鐘。包含瑜珈、皮拉提斯和伸展。`,
-      [["近 90 天平均", `${num(recent.mind.minutes)} 分／週`], ["平均心率", `${now.mind.hr} 下／分`], ["有氧時心率", `${now.aerobic.hr} 下／分`]]],
+    sleep: () => [v == null ? "這段期間的睡眠紀錄不夠" : met(id) ? "睡眠達到 7 小時" : `每晚還差 ${num((m.target - v) * 60)} 分鐘`,
+      `${change(1, "小時")}成人建議每晚至少 7 小時。`,
+      [["睡滿 7 小時", v == null ? "–" : `${x.sleep.goal}%`], ["深睡比例", x.sleep?.stages ? `${x.sleep.stages[0]}%` : "–"], ["安靜心率", x.heart?.rest ? `${num(x.heart.rest, 1)} 下／分` : "–"]]],
+    strength: () => [!v ? "這段期間沒有練槓鈴" : met(id) ? "每週練到兩次了" : `每週還差 ${num(m.target - v, 1)} 次`,
+      `${change(1, "次")}WHO 建議每週至少 2 天肌力訓練，這裡只算槓鈴。`,
+      [["每次時間", v ? `${num(x.strength.minutes / v)} 分` : "–"], ["每週時間", `${num(x.strength.minutes)} 分`], ["平均心率", beats(x.strength.hr)]]],
+    aerobic: () => [met(id) ? `是建議量的 ${num(v / m.target, 1)} 倍` : `每週還差 ${num(m.target - v)} 分鐘`,
+      `${change(0, "分鐘")}WHO 建議每週至少 150 分鐘中等強度有氧。`,
+      [["踏步類", "step"], ["飛輪", "bike"], ["跑步", "run"], ["游泳", "swim"]].map(([k, s]) => [k, x.sports[s]?.[1] || 0]).filter(q => q[1]).sort((a, b) => b[1] - a[1]).slice(0, 3)
+        .map(([k, t]) => [`${k}合計`, `${num(t / 60, t < 600 ? 1 : 0)} 小時`])],
+    mind: () => [v ? `每週 ${num(x.mind.times, 1)} 次，讓身體慢下來` : "這段期間沒有瑜珈或伸展",
+      `${change(0, "分鐘")}包含瑜珈、皮拉提斯和伸展。`,
+      [["每次時間", x.mind.times ? `${num(v / x.mind.times)} 分` : "–"], ["平均心率", beats(x.mind.hr)], ["有氧時心率", beats(x.aerobic.hr)]]],
   }[id]();
-  const facts = el("dl", {class: "facts"}, ...text[2].map(([k, v]) => el("div", {}, el("dt", {}, k), el("dd", {}, v))));
+  const facts = el("dl", {class: "facts"}, ...text[2].map(([k, t]) => el("div", {}, el("dt", {}, k), el("dd", {}, t))));
   $("panel").replaceChildren(el("h2", {}, text[0]), el("p", {}, text[1]), facts, ...(id === "aerobic" ? [el("p", {class: "remark"}, "踏板、Ubound 和 Strong Nation 在手環上都記成踏步，所以踏步類是三項合計。")] : []), trend(id));
   $("panel").setAttribute("aria-labelledby", `mode-${id}`);
 }
 
-function setMode(id, now = performance.now()) {
+// 所選期間的心率：最低到最高畫成一條，中間標出安靜和平均
+function heartRange() {
+  const h = now().heart, X = v => (v - 30) / 170 * 100;
+  $("heart").hidden = !h;
+  if (!h) return;
+  const item = (k, v, d, cls) => el("div", {class: cls}, el("dt", {}, k), el("dd", {}, num(v, d)));
+  const at = (v, cls) => el("i", {class: cls, style: `left:${X(v)}%`});
+  const span = el("div", {class: "span", "aria-hidden": "true"}, el("b", {style: `left:${X(h.min)}%;width:${X(h.max) - X(h.min)}%`}), ...(h.rest ? [at(h.rest, "rest")] : []), at(h.avg, "avg"));
+  $("heart").replaceChildren(el("h2", {}, "心率", el("small", {}, "下／分")),
+    el("dl", {}, item("最低", h.min, 0, "end"), item("安靜", h.rest, 0, "rest"), item("平均", h.avg, 0, "avg"), item("最高", h.max, 0, "end")), span,
+    ...(now().start < NEW_SENSING ? [el("p", {}, "2026 年 1 月下旬以前，手環量到的平均心率整體偏高，不宜和之後直接比較。")] : []));
+}
+
+function setMode(id, time = performance.now()) {
   mode = id;
-  tourStart = now;
+  tourStart = time;
   document.body.dataset.mode = id;
   for (const b of $("modes").children) {
     const on = b.id === `mode-${id}`;
@@ -214,12 +252,26 @@ function pick(id) {
   history.replaceState(null, "", `#${id}`);
 }
 
+// 換期間：index 省略時選最新一期；今年才剛開始的話先看去年
+function choose(next, index) {
+  unit = next;
+  const all = rows(), last = all.length - 1;
+  at = index ?? (unit === "year" && last > 0 && new Date(all[last].end) - new Date(all[last].start) < 60 * 864e5 ? last - 1 : last);
+  const r = now(), [, m, d] = r.end.split("-").map(Number);
+  for (const b of $("units").children) b.setAttribute("aria-pressed", b.dataset.unit === unit);
+  $("period").textContent = periodName(r) + (r.open ? `（到 ${m}/${d}）` : "");
+  $("prev").disabled = at === 0;
+  $("next").disabled = at === last;
+  modes();
+  heartRange();
+  setMode(mode);
+}
 function modes() {
   $("modes").replaceChildren(...ids.map(id => {
     const m = MODES[id], ok = met(id);
-    const state = m.target ? el("em", {class: ok ? "" : "short"}, ok ? "✓ 達標" : "▲ 未達標") : null;
+    const state = m.target && known(id) ? el("em", {class: ok ? "" : "short"}, ok ? "✓ 達標" : "▲ 未達標") : null;
     const b = el("button", {type: "button", role: "tab", id: `mode-${id}`, "aria-controls": "panel"},
-      el("span", {}, m.name, state), el("b", {}, num(m.value(data.now), m.digits), el("small", {}, m.unit)));
+      el("span", {}, m.name, state), el("b", {}, num(m.value(now()), m.digits), el("small", {}, m.unit)));
     b.addEventListener("click", () => pick(id));
     b.addEventListener("keydown", e => {
       const step = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[e.key];
@@ -231,10 +283,10 @@ function modes() {
     });
     return b;
   }));
-  const good = ids.filter(id => MODES[id].target && met(id)), short = ids.filter(id => !met(id));
-  const join = list => list.map(id => MODES[id].name.replace("運動", "")).join("和");
-  $("headline").replaceChildren(...(short.length && good.length ? [`${join(good)}達標了，`, el("span", {}, `${join(short)}還差一點`)]
-    : short.length ? [`${join(short)}都還差一點`] : ["三個目標都達標了"]));
+  const good = ids.filter(id => MODES[id].target && known(id) && met(id)), short = ids.filter(id => known(id) && !met(id));
+  const join = list => list.map(id => MODES[id].name.replace("運動", "")).join("、").replace(/、([^、]*)$/, "和$1");
+  $("headline").replaceChildren(...(short.length && good.length ? [`${join(good)}達標，`, el("span", {}, `${join(short)}還沒達標`)]
+    : short.length ? [`${join(short)}都還沒達標`] : ["三個目標都達標了"]));
 }
 
 function inbody() {
@@ -261,15 +313,21 @@ function inbody() {
 
 // no-cache：每次都向伺服器確認版本，避免瀏覽器拿舊數據配新程式
 Promise.all(["data.json", "figure/tracks.json"].map(u => fetch(u, {cache: "no-cache"}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }))).then(([all, t]) => {
-  data = {...all.home, details12: all.details["12"]};
+  data = all.home;
   tracks = t;
-  $("period").textContent = `近一年的平均，數據到 ${all.through.replace(/-0?/g, "/")}`;
-  modes();
+  $("units").replaceChildren(...Object.entries(UNITS).map(([k, u]) => {
+    const b = el("button", {type: "button", "data-unit": k, "aria-label": `以${u.name}為單位`}, u.name);
+    b.addEventListener("click", () => { stopTour(); choose(k); });
+    return b;
+  }));
+  $("prev").addEventListener("click", () => { stopTour(); choose(unit, at - 1); });
+  $("next").addEventListener("click", () => { stopTour(); choose(unit, at + 1); });
   inbody();
   const wanted = location.hash.slice(1);
   if (MODES[wanted]) touring = false;
   tourLabel();
-  setMode(MODES[wanted] ? wanted : "sleep");
+  if (MODES[wanted]) mode = wanted;
+  choose("year");
   if (!still.matches) requestAnimationFrame(draw);
   $("tour").hidden = still.matches;
   $("tour").addEventListener("click", () => { touring = !touring; tourStart = performance.now(); tourLabel(); });
@@ -277,5 +335,5 @@ Promise.all(["data.json", "figure/tracks.json"].map(u => fetch(u, {cache: "no-ca
   addEventListener("resize", () => { shown = -1; panel(mode); if (still.matches) requestAnimationFrame(draw); });
 }).catch(error => {
   console.error(error);
-  $("period").textContent = "數據讀取失敗，請重新整理頁面。";
+  $("period").textContent = "數據讀取失敗，請重新整理頁面";
 });

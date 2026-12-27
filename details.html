@@ -87,8 +87,12 @@ th{font-weight:600}
 <article class="card"><h3>每週運動消耗熱量</h3><p class="sub">只算運動時段，單位為大卡，手環估算</p><div class="plot" id="kcal"></div></article>
 <article class="card"><h3>每週中高強度活動</h3><p class="sub">單位為分鐘，虛線為 WHO 建議的最低 150 分鐘</p><div class="plot" id="active"></div></article>
 <article class="card"><h3>每日平均步數</h3><p class="sub">單位為步</p><div class="plot" id="steps"></div></article>
-<article class="card"><h3>靜止心率</h3><p class="sub">單位為每分鐘下數，縱軸不從 0 開始</p><div class="plot" id="rhr"></div></article>
 <article class="card wide"><h3>各項運動詳細統計</h3><p class="sub">所選期間的平均，依總時數排列</p><div class="scroll"><table id="details"></table></div></article>
+</section>
+<h2>心率</h2>
+<section class="grid">
+<article class="card wide"><h3>最低、安靜、平均、最高心率</h3><p class="sub">單位為每分鐘下數。最低和最高是這段期間量到的極值，安靜和平均是每天數值的平均</p><div class="plot" id="heart"></div><div class="key" id="heartKey"></div><p class="sub" id="heartNote">直線標示 2026 年 1 月下旬：從那時起，手環量到的平均心率整體變低，可能是量測方式改變，前後的平均心率不宜直接比較。</p></article>
+<article class="card wide"><h3>安靜心率</h3><p class="sub">單獨放大來看，縱軸不從 0 開始</p><div class="plot" id="rhr"></div></article>
 </section>
 <h2>睡眠</h2>
 <section class="grid">
@@ -113,6 +117,8 @@ th{font-weight:600}
 "use strict";
 const SPORTS = [["step","踏步"],["bike","飛輪・室內單車"],["yoga","瑜珈・伸展"],["barbell","槓鈴"],["swim","游泳"],["outdoor","跑步・健走・戶外"],["other","其他"]];
 const STAGES = [["deep","深睡"],["rem","快速動眼期"],["light","淺睡"],["mixed","淺睡＋快速動眼期（未分開）"]];
+const BEATS = [["barbell","最高","max"],["bike","平均","avg"],["step","安靜","rest"],["yoga","最低","min"]];
+const NEW_SENSING = "2026-01-26";
 const ZONES = [["z1","熱身"],["z2","燃脂"],["z3","有氧"],["z4","無氧"],["z5","極限"]];
 const NAMES = {step_training:"踏步", indoor_riding:"室內單車", yoga:"瑜珈", barbell_training:"槓鈴", pool_swimming:"游泳",
   spinning_bike:"飛輪", indoor_running:"室內跑步", outdoor_walking:"戶外健走", outdoor_running:"戶外跑步", outdoor_riding:"戶外單車",
@@ -165,15 +171,15 @@ function bar(x, y, w, h, round) {
   return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
 }
 
-// 直式圖：series 一組以上為堆疊長條，line 為折線
-function chart(id, rows, {series, line, zero = true, ref, max, digits = 0, unit = "", height = 220, label}) {
+// 直式圖：series 一組以上為堆疊長條，line 為折線，lines 為多條折線；mark 在該日期所在的那一期畫直線
+function chart(id, rows, {series, line, lines, mark, zero = true, ref, max, digits = 0, unit = "", height = 220, label}) {
   const box = $(id);
   box.replaceChildren();
-  const total = r => line ? line(r) : series.every(s => s.get(r) == null) ? null : series.reduce((t, s) => t + (s.get(r) || 0), 0);
+  const total = r => lines ? lines[0].get(r) : line ? line(r) : series.every(s => s.get(r) == null) ? null : series.reduce((t, s) => t + (s.get(r) || 0), 0);
   const values = rows.map(total);
-  const known = values.filter(v => v != null);
+  const known = (lines ? rows.flatMap(r => lines.map(l => l.get(r))) : values).filter(v => v != null);
   if (!known.length) { box.append(el("p", {class: "none"}, "這段期間沒有數據")); return; }
-  const width = Math.max(240, box.clientWidth), pad = {l: 44, r: line ? 44 : 8, t: 18, b: 26};
+  const width = Math.max(240, box.clientWidth), pad = {l: 44, r: lines ? 76 : line ? 44 : 8, t: 18, b: 26};
   const W = width - pad.l - pad.r, H = height - pad.t - pad.b;
   const lo = zero ? 0 : Math.min(...known, ref ?? Infinity), hi = max ?? Math.max(...known, ref ?? 0);
   const ys = ticks(lo, hi), y0 = ys[0], y1 = ys[ys.length - 1];
@@ -202,7 +208,21 @@ function chart(id, rows, {series, line, zero = true, ref, max, digits = 0, unit 
   heads.filter(h => !h.year).forEach(place);
   const hover = svg("rect", {y: pad.t, height: H, width: band, fill: "var(--ink)", opacity: 0}, root);
   let dot;
-  if (line) {
+  if (lines) {
+    const m = mark ? rows.findLastIndex(r => r.start <= mark) : -1;
+    if (m > 0) svg("line", {x1: X(m), x2: X(m), y1: pad.t, y2: pad.t + H, stroke: "var(--ink2)", "stroke-dasharray": "3 4"}, root);
+    let labelled = -Infinity;  // 線尾的字太近時往下錯開
+    for (const l of lines) {
+      let d = "", pen = false;
+      const points = rows.map(l.get);
+      points.forEach((v, i) => { if (v == null) pen = false; else { d += `${pen ? "L" : "M"}${X(i)},${Y(v)}`; pen = true; } });
+      svg("path", {d, fill: "none", stroke: color(l.key), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}, root);
+      const last = points.findLastIndex(v => v != null);
+      if (last < 0) continue;
+      svg("circle", {cx: X(last), cy: Y(points[last]), r: 4, fill: color(l.key), stroke: "var(--surface)", "stroke-width": 2}, root);
+      svg("text", {class: "v", x: X(last) + 9, y: labelled = Math.max(Y(points[last]) + 4, labelled + 15)}, root, `${l.name} ${num(points[last])}`);
+    }
+  } else if (line) {
     let d = "", pen = false;
     values.forEach((v, i) => { if (v == null) pen = false; else { d += `${pen ? "L" : "M"}${X(i)},${Y(v)}`; pen = true; } });
     if (ref != null) reference();
@@ -242,7 +262,8 @@ function chart(id, rows, {series, line, zero = true, ref, max, digits = 0, unit 
       if (text) row.append(el("em", {}, text));
       tip.append(row);
     };
-    if (values[i] == null) add("沒有數據");
+    if (lines && values[i] != null) lines.forEach(l => add(num(l.get(r), l.digits) + unit, l.name, l.key));
+    else if (values[i] == null) add("沒有數據");
     else {
       add(num(values[i], digits) + unit, !line && series.length > 1 ? "合計" : "");
       if (!line && series.length > 1) [...series].reverse().forEach(s => { if (s.get(r) > 0) add(num(s.get(r), digits) + unit, s.name, s.key); });
@@ -347,7 +368,7 @@ function tiles(rows, before) {
     ["每週運動時數", v => [num(v, 1), "小時"], "hours", d => `${num(Math.abs(d), 1)} 小時`, .05],
     ["每週運動次數", v => [num(v, 1), "次"], "n", d => `${num(Math.abs(d), 1)} 次`, .05],
     ["每日平均步數", v => [num(v), "步"], "steps", d => `${num(Math.abs(d))} 步`, 1],
-    ["靜止心率", v => [num(v, 1), "下／分"], "rhr", d => `${num(Math.abs(d), 1)} 下`, .05],
+    ["安靜心率", v => [num(v, 1), "下／分"], "rhr", d => `${num(Math.abs(d), 1)} 下`, .05],
   ];
   $("tiles").replaceChildren(...defs.map(([label, show, key, diff, tiny]) => {
     const card = el("div", {class: "card tile"}), [value, unit] = show(now[key]), b = el("b", {}, value);
@@ -361,7 +382,7 @@ function tiles(rows, before) {
   }));
 }
 function table(rows) {
-  const heads = ["期間", "天數", "運動次數／週", "運動時數／週", ...SPORTS.map(s => `${s[1]}（時／週）`), "中高強度（分／週）", "步數／日", "靜止心率", "夜間睡眠", "小睡", "睡滿 7 小時", "睡眠分數", "深睡", "快速動眼期", "淺睡", "淺睡＋快速動眼期", "運動熱量（大卡／週）", "訓練負荷／週", ...ZONES.map(z => `${z[1]}心率（分／週）`)];
+  const heads = ["期間", "天數", "運動次數／週", "運動時數／週", ...SPORTS.map(s => `${s[1]}（時／週）`), "中高強度（分／週）", "步數／日", "最低心率", "安靜心率", "平均心率", "最高心率", "夜間睡眠", "小睡", "睡滿 7 小時", "睡眠分數", "深睡", "快速動眼期", "淺睡", "淺睡＋快速動眼期", "運動熱量（大卡／週）", "訓練負荷／週", ...ZONES.map(z => `${z[1]}心率（分／週）`)];
   const head = el("tr");
   heads.forEach(h => head.append(el("th", {scope: "col"}, h)));
   const time = m => m == null ? "–" : hm(m);
@@ -369,7 +390,7 @@ function table(rows) {
     const tr = el("tr");
     [name(r), r.days, num(perWeek(r, sessions(r)), 1), num(perWeek(r, minutes(r)) / 60, 1),
       ...SPORTS.map(([k]) => num(perWeek(r, r.sports[k]?.[1] || 0) / 60, 1)),
-      num(r.active), num(r.steps), num(r.rhr, 1), time(r.night), time(r.nap), r.goal == null ? "–" : `${r.goal}%`,
+      num(r.active), num(r.steps), num(r.hr?.min), num(r.rhr, 1), num(r.hr?.avg, 1), num(r.hr?.max), time(r.night), time(r.nap), r.goal == null ? "–" : `${r.goal}%`,
       num(r.score), ...STAGES.map(([k]) => r.deep == null || !stageMinutes(r, k) ? "–" : `${hm(stageMinutes(r, k))}（${num(stageShare(r, k))}%）`),
       num(r.kcal), num(r.load), ...r.zones.map(z => num(z))].forEach(v => tr.append(el("td", {}, v)));
     return tr;
@@ -395,7 +416,10 @@ function render() {
   typeBars(rows);
   chart("active", rows, {series: one("step", r => r.active), ref: 150, unit: " 分鐘", label: "每週中高強度活動"});
   chart("steps", rows, {series: one("step", r => r.steps), unit: " 步", label: "每日平均步數"});
-  chart("rhr", rows, {line: r => r.rhr, zero: false, digits: 1, unit: " 下／分", label: "靜止心率"});
+  chart("rhr", rows, {line: r => r.rhr, zero: false, digits: 1, unit: " 下／分", label: "安靜心率"});
+  chart("heart", rows, {lines: BEATS.map(([key, name, k]) => ({key, name, digits: k === "avg" || k === "rest" ? 1 : 0, get: r => r.hr?.[k]})), mark: NEW_SENSING, zero: false, unit: " 下／分", height: 320, label: "最低、安靜、平均、最高心率"});
+  legend("heartKey", BEATS);
+  $("heartNote").hidden = rows[0].start >= NEW_SENSING;
   chart("night", rows, {line: r => r.night == null ? null : r.night / 60, zero: false, ref: 7, digits: 1, unit: " 小時", height: 260, label: "每晚平均睡眠"});
   chart("goal", rows, {series: one("step", r => r.goal), max: 100, unit: "%", label: "睡滿 7 小時的晚上"});
   chart("score", rows, {series: one("step", r => r.score), max: 100, unit: " 分", label: "睡眠分數"});

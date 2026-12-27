@@ -37,3 +37,7 @@ def equip(e,m,S,g):
         lo=min(S[n][:,1].min() if n!='skin' else 99 for n in ('cloth',)); hd=S['hair']
         c=hd.mean(0); box((1.5,lo-.55,.4),(19,1.0,7.5),m,.45)
         q=box((c[0]-.3,(lo+hd[:,1].min())/2+.12,c[2]+.2),(4.2,max(.7,hd[:,1].min()-lo+.45),4.6),g,.4); q.modifiers.new('s','SUBSURF').render_levels=2
+
+    if k=='bed2':
+        lo=S['cloth'][:,1].min(); box((0,lo-.5,.1),(7.2,1.2,19.2),m,.5); H=S['hair']; c=H.mean(0)
+        q=box((0,(lo+H[:,1].min())/2+.02,c[2]-.1),(5.4,max(.8,H[:,1].min()-lo+.5),3.6),g,.45); q.modifiers.new('s','SUBSURF').render_levels=2

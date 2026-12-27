@@ -91,7 +91,7 @@ def tree(u):
     if u>0: p.r['foot.L']=p.r['foot.L'][:-1]+[('abs',rot(Z,lerp(0,-62,e))@rot(Y,lerp(10,60,e))@rot(X,lerp(0,48,e)))]
     p.out(); c=p.P
     for q,x in (('L',1),('R',-1)):
-        w=np.array([[x*3.3,-.1,.4],[x*6.3,5.6,.3],[x*.18,9.5,.55]]); t=e; pos=(1-t)**2*w[0]+2*t*(1-t)*w[1]+t*t*w[2]
+        w=np.array([[x*3.3,-.1,.4],[x*6.3,5.6,.3],[x*.42,9.45,.5]]); t=e; pos=(1-t)**2*w[0]+2*t*(1-t)*w[1]+t*t*w[2]
         p.arm(q,pos,(x,.1,-.25),hand=lerp((x*.1,-1,.1),(-x*.02,1,.0),e) if e<.4 or e>.6 else (x,.3,0),curl=6)
     return p.out(),[('mat',)]
 def warrior(u=1):
@@ -102,12 +102,10 @@ def warrior(u=1):
     for q,x in (('L',1),('R',-1)): s=c['upperarm01.'+q]; p.arm(q,lerp(s+np.array([x*1.6,-4.4,.3]),s+np.array([x*4.85,.12,.0]),e),(0,-.4,-1),hand=lerp((x*.1,-1,.1),(x,0,.05),e),curl=5)
     return p.out(),[('mat',)]
 def sleep(u=0):
-    Rb=rot(X,-6)@rot(Z,90)            # on the right side of the picture: head to the left, face to the viewer
-    p=Pose((1.2,0,0),R=Rb); br=1.2*np.sin(u); p.spine(16+br); p.head(16)
-    p.out(); c=p.P; h=(c['upperleg01.L']+c['upperleg01.R'])/2
-    p.leg('L',h+np.array([4.7,-.25,-.1]),pole=(.5,0,1)); p.leg('R',h+np.array([5.6,-.95,-.9]),pole=(.5,0,1))
-    for q in 'LR': p.r['foot.'+q]=p.r['foot.'+q][:-1]+[('loc',X,35)]
-    hd=(p.P['head']+p.out()['hair'].mean(0))/2
-    p.arm('R',hd+np.array([3.3,-1.35,3.1]),(1,-.2,.5),hand=(-.75,.0,.65),curl=16)
-    p.arm('L',hd+np.array([2.5,-.75,2.7]),(1,.5,.9),hand=(-1,-.25,.1),curl=18)
-    return p.out(),[('bed',c)]
+    # 仰睡：頭在畫面左邊、臉朝上；u 是呼吸的相位
+    br=np.sin(u); p=Pose((0,0,1.0),R=rot(X,-90)); p.spine(5-1.6*br); p.head(20+1.6*br)
+    p.leg('R',(-.95,-.62,5.2),pole=(-.12,1,0),toe=(-.1,0,1)); p.leg('L',(1.0,-.55,8.9),pole=(.1,1,0),toe=(.25,1,.5),flat=False)
+    p.out(); c=p.P; t=c['spine04']
+    p.arm('R',t+np.array([-.95,2.15+.10*br,.35]),(-1,.35,.2),hand=(.85,-.1,.35),curl=14)
+    p.arm('L',t+np.array([2.6,-.2,1.6]),(1,.1,-.3),hand=(.1,-.1,1),curl=12)
+    return p.out(),[('bed2',)]

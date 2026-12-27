@@ -38,6 +38,8 @@ GROUPS = {
                                "high_interval_training", "rope_skipping"},
     "mind": CATEGORIES["yoga"],
 }
+HOME_SPORTS = {"step": CATEGORIES["step"], "bike": CATEGORIES["bike"],
+               "run": {"indoor_running", "outdoor_running"}, "swim": CATEGORIES["swim"]}
 CATEGORY_OF = {key: cat for cat, keys in CATEGORIES.items() for key in keys}
 ZONES = ("warm_up", "fat_burning", "aerobic", "anaerobic", "extreme")
 OUTDOOR = {"outdoor_running", "outdoor_walking", "outdoor_hiking", "outdoor_riding"}
@@ -162,6 +164,18 @@ def sport_details(workouts):
     return {k: [round(x) for x in v] for k, v in out.items()}
 
 
+def heart(days, daily):
+    """一段期間的最低、安靜、平均、最高心率；安靜和平均是逐日數值的平均。"""
+    beats = [daily["heart_rate"][d] for d in days if d in daily["heart_rate"]]
+    if len(beats) < MIN_DAYS:
+        return None
+    rest = [b["avg_rhr"] for b in beats if b["avg_rhr"] > 0]
+    return {"min": min(b["min_hr"] for b in beats if b["min_hr"] > 0),
+            "rest": mean(rest, 1) if len(rest) >= MIN_DAYS else None,
+            "avg": mean((b["avg_hr"] for b in beats), 1),
+            "max": max(b["max_hr"] for b in beats)}
+
+
 def summarise(label, first, days, daily, nights, workouts):
     worn = [d for d in days if d in daily["steps"]]
     if len(worn) < MIN_DAYS:
@@ -177,6 +191,7 @@ def summarise(label, first, days, daily, nights, workouts):
         "active": round(sum(daily["intensity"].get(d, {}).get("duration", 0)
                             for d in worn) / len(worn) * 7),
         "rhr": mean(rhr, 1) if len(rhr) >= MIN_DAYS else None,
+        "hr": heart(worn, daily),
         "nights": len(main), "night": None, "nap": None, "goal": None,
         "deep": None, "light": None, "rem": None, "score": None,
     }
@@ -227,46 +242,68 @@ def overview(first, last, daily, nights, workouts):
         }
     main = [n for d, n in nights.items() if first <= d <= last and n["night"] > 0]
     staged = [n for n in main if n["rem"] > 0]
-    out["sleep"] = {
+    out["sleep"] = None if len(main) < MIN_DAYS else {
         "hours": mean((n["night"] / 60 for n in main), 2),
         "goal": round(100 * sum(n["night"] >= SLEEP_GOAL for n in main) / len(main)),
         "stages": [round(100 * sum(n[s] for n in staged)
                          / sum(n["deep"] + n["rem"] + n["light"] for n in staged))
                    for s in ("deep", "rem", "light")] if len(staged) > len(main) / 2 else None,
     }
-    rhr = [v["avg_rhr"] for d, v in daily["heart_rate"].items()
-           if first <= d <= last and v["avg_rhr"] > 0]
-    out["rhr"] = mean(rhr, 1)
+    out["heart"] = heart([first + timedelta(days=i) for i in range((last - first).days + 1)], daily)
+    # 入口頁標籤用到的單項運動：[次數, 分鐘]
+    out["sports"] = {}
+    for name, keys in HOME_SPORTS.items():
+        done = [w for w in workouts if w["key"] in keys and first <= w["day"] <= last]
+        if done:
+            out["sports"][name] = [len(done), round(sum(w["seconds"] for w in done) / 60)]
+    return out
+
+
+def quarter_start(day):
+    return date(day.year, (day.month - 1) // 3 * 3 + 1, 1)
+
+
+# 單位：[期間的第一天, 下一期的第一天, 名稱]
+UNITS = {
+    "week": (lambda d: d - timedelta(days=d.weekday()), lambda d: d + timedelta(days=7),
+             lambda d: "%d-W%02d" % d.isocalendar()[:2]),
+    "month": (lambda d: d.replace(day=1), lambda d: (d + timedelta(days=32)).replace(day=1),
+              lambda d: d.strftime("%Y-%m")),
+    "quarter": (quarter_start, lambda d: quarter_start(d + timedelta(days=95)),
+                lambda d: f"{d.year}-Q{(d.month + 2) // 3}"),
+    "year": (lambda d: d.replace(month=1, day=1), lambda d: date(d.year + 1, 1, 1),
+             lambda d: str(d.year)),
+}
+
+
+def build_periods(last, daily, nights, workouts):
+    """入口頁可以切換的每一週、月、季、年；最新一期可能還沒過完。"""
+    out = {}
+    for unit, (floor, following, label) in UNITS.items():
+        rows = []
+        first = floor(START)
+        if first < START and unit != "week":   # 2024 年只有兩天，從 2025 年開始
+            first = following(first)
+        while first <= last:
+            end = min(following(first) - timedelta(days=1), last)
+            days = [first + timedelta(days=i) for i in range((end - first).days + 1)]
+            if sum(d in daily["steps"] for d in days) >= MIN_DAYS:
+                rows.append({"k": label(first), "start": first.isoformat(), "end": end.isoformat(),
+                             "open": end < following(first) - timedelta(days=1),
+                             **overview(first, end, daily, nights, workouts)})
+            first = following(first)
+        out[unit] = rows
     return out
 
 
 def build_home(last, daily, nights, workouts):
-    """入口頁：近一年、前一年、近 90 天、逐月趨勢，以及兩次 InBody 之間的運動與睡眠。"""
-    span = lambda a, b: overview(a, b, daily, nights, workouts)
-    year = timedelta(days=364)
-    now = last - year + timedelta(days=1)
-    before = max(START, now - year)
-    trend = []
-    first = START.replace(day=1) + timedelta(days=31)
-    first = first.replace(day=1)
-    while first <= last:
-        following = (first + timedelta(days=32)).replace(day=1)
-        end = min(following - timedelta(days=1), last)
-        if (end - first).days + 1 >= 7:
-            m = span(first, end)
-            trend.append({"k": first.strftime("%Y-%m"), "sleep": m["sleep"]["hours"],
-                          "strength": m["strength"]["times"],
-                          "aerobic": m["aerobic"]["minutes"], "mind": m["mind"]["minutes"]})
-        first = following
+    """入口頁：每週、月、季、年的重點，以及兩次 InBody 之間的運動與睡眠。"""
     body = json.loads(Path(__file__).with_name("inbody.json").read_text(encoding="utf-8"))
     dates = [date.fromisoformat(r["date"]) for r in body["records"]]
-    between = [span(a, b - timedelta(days=1)) if a >= START else None
+    between = [overview(a, b - timedelta(days=1), daily, nights, workouts) if a >= START else None
                for a, b in zip(dates, dates[1:])]
     return {
-        "now": span(now, last),
-        "before": span(before, now - timedelta(days=1)),
-        "recent": span(last - timedelta(days=89), last),
-        "trend": trend,
+        "periods": build_periods(last, daily, nights, workouts),
         "inbody": body,
         "between": [b and {"sleep": b["sleep"]["hours"], "strength": b["strength"]["times"],
                            "aerobic": b["aerobic"]["minutes"], "mind": b["mind"]["minutes"]}
