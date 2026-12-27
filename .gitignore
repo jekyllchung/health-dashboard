@@ -1,0 +1,6 @@
+# 小米原始匯出檔含帳號與逐日明細，絕對不能進 repo
+*.csv
+*.pdf
+*.zip
+*MiFitness*/
+__pycache__/

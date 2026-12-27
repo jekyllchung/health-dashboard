@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>運動與睡眠儀表板</title>
+<style>
+:root{color-scheme:light;--page:#f9f9f9;--surface:#fff;--ink:#191919;--ink2:#666;--grid:#e7e7e7;--axis:#c2c2c2;--ring:rgba(11,11,11,.1);
+--step:#257de0;--bike:#f47230;--yoga:#00b894;--barbell:#f2a600;--swim:#ee7fac;--outdoor:#008a17;--other:#9c9c9c;--deep:#1757ac;--light:#84b9f3;--rem:#338ced}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--page:#0b0b0b;--surface:#191919;--ink:#efefef;--ink2:#9c9c9c;--grid:#303030;--axis:#474747;--ring:rgba(255,255,255,.1);
+--step:#338ced;--bike:#e76624;--yoga:#00a888;--barbell:#d28e05;--swim:#e24d8b;--outdoor:#0aac23;--other:#7a7a7a;--deep:#1b64be;--light:#9dc8f7;--rem:#519ced}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.6 system-ui,-apple-system,"Segoe UI","PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif}
+main{max-width:1120px;margin:auto;padding:32px 20px 56px}
+h1{font-size:28px;line-height:1.3;margin:0 0 4px}
+h2{font-size:20px;margin:36px 0 12px}
+h3{font-size:16px;margin:0}
+p{margin:0}
+.sub{color:var(--ink2);font-size:14px}
+.filters{display:flex;flex-wrap:wrap;gap:12px 24px;margin:20px 0}
+fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+legend{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.filters label{cursor:pointer}
+.filters input{position:absolute;opacity:0}
+.filters span{display:block;padding:7px 14px;border-radius:8px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--ring);font-size:14px}
+.filters input:checked+span{background:var(--ink);color:var(--surface)}
+.filters input:focus-visible+span{outline:2px solid var(--step);outline-offset:2px}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.card{background:var(--surface);border-radius:12px;box-shadow:inset 0 0 0 1px var(--ring);padding:16px 18px;min-width:0}
+.tile b{display:block;font-size:28px;line-height:1.25;font-weight:600;margin:2px 0}
+.tile b small{font-size:15px;font-weight:400;color:var(--ink2);margin-left:3px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.wide{grid-column:1/-1}
+.plot{position:relative;margin-top:12px}
+.plot svg{display:block;width:100%;overflow:visible}
+.plot svg:focus-visible{outline:2px solid var(--step);outline-offset:4px;border-radius:4px}
+svg text{fill:var(--ink2);font-size:12px;font-variant-numeric:tabular-nums}
+svg text.v{fill:var(--ink);font-weight:600}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:8px;font-size:13px;color:var(--ink2)}
+.key i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--surface);box-shadow:0 0 0 1px var(--ring),0 4px 14px rgba(0,0,0,.16);border-radius:8px;padding:8px 12px;font-size:13px;white-space:nowrap;z-index:2}
+.tip div{display:flex;align-items:center;gap:8px}
+.tip i{width:12px;height:3px;border-radius:2px}
+.tip strong{min-width:54px}
+.tip .t,.tip em{color:var(--ink2);font-style:normal}
+.none{padding:48px 12px;text-align:center;color:var(--ink2);font-size:14px}
+details{margin-top:28px}
+summary{cursor:pointer;font-weight:600}
+.scroll{overflow-x:auto;margin-top:12px}
+table{border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+th,td{padding:6px 12px;text-align:right;border-bottom:1px solid var(--grid)}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--page)}
+th{font-weight:600}
+.notes{margin:8px 0 0;padding-left:20px;font-size:14px;color:var(--ink2)}
+@media(max-width:860px){.tiles{grid-template-columns:repeat(2,1fr)}.tile:first-child{grid-column:1/-1}.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+<h1>運動與睡眠儀表板</h1>
+<p class="sub" id="through">讀取數據中…</p>
+<form class="filters" id="filters">
+<fieldset><legend>期間</legend>
+<label><input type="radio" name="range" value="3"><span>近 3 個月</span></label>
+<label><input type="radio" name="range" value="12"><span>近 12 個月</span></label>
+<label><input type="radio" name="range" value="all" checked><span>全部</span></label>
+</fieldset>
+<fieldset><legend>單位</legend>
+<label><input type="radio" name="unit" value="month" checked><span>每月</span></label>
+<label><input type="radio" name="unit" value="week"><span>每週</span></label>
+</fieldset>
+</form>
+<section class="tiles" id="tiles" aria-label="重點數字"></section>
+<h2>運動</h2>
+<section class="grid">
+<article class="card wide"><h3>每週運動時數</h3><p class="sub">依運動類型堆疊，單位為小時</p><div class="plot" id="hours"></div><div class="key" id="hoursKey"></div></article>
+<article class="card"><h3>各類運動的總時數</h3><p class="sub">所選期間合計，單位為小時</p><div class="plot" id="types"></div></article>
+<article class="card"><h3>每週中高強度活動</h3><p class="sub">單位為分鐘，虛線為 WHO 建議的最低 150 分鐘</p><div class="plot" id="active"></div></article>
+<article class="card"><h3>每日平均步數</h3><p class="sub">單位為步</p><div class="plot" id="steps"></div></article>
+<article class="card"><h3>靜止心率</h3><p class="sub">單位為每分鐘下數，縱軸不從 0 開始</p><div class="plot" id="rhr"></div></article>
+</section>
+<h2>睡眠</h2>
+<section class="grid">
+<article class="card wide"><h3>每晚平均睡眠</h3><p class="sub">不含小睡，單位為小時，虛線為成人建議的 7 小時，縱軸不從 0 開始</p><div class="plot" id="night"></div></article>
+<article class="card"><h3>睡滿 7 小時的晚上</h3><p class="sub">占有紀錄晚上的百分比</p><div class="plot" id="goal"></div></article>
+<article class="card"><h3>睡眠結構</h3><p class="sub">每晚平均，單位為小時</p><div class="plot" id="stages"></div><div class="key" id="stagesKey"></div></article>
+</section>
+<details><summary>查看數據表</summary><div class="scroll"><table id="table"></table></div></details>
+<details><summary>數據怎麼算</summary>
+<ul class="notes">
+<li>數據來自小米手環，只公開每週與每月的統計，配戴不到 4 天的週或月不顯示。</li>
+<li>運動時數、次數和中高強度分鐘數都換算成每週平均，所以天數不同的月份可以互相比較。</li>
+<li>兩支手環同時記錄的運動或睡眠只算一次，不到 5 分鐘的運動不計。</li>
+<li>室內運動超過 3 小時視為忘了按停止，時間改用同類運動的中位數。</li>
+<li>手環從 2026 年 1 月下旬才能分辨快速動眼期，睡眠結構因此從那時開始顯示。</li>
+<li>手環的睡眠階段和活動強度是估算值，不能當作醫療判斷的依據。</li>
+</ul></details>
+</main>
+<script>
+"use strict";
+const SPORTS = [["step","踏步"],["bike","飛輪"],["yoga","瑜珈・伸展"],["barbell","槓鈴"],["swim","游泳"],["outdoor","跑步・健走・戶外"],["other","其他"]];
+const STAGES = [["deep","深睡"],["rem","快速動眼期"],["light","淺睡"]];
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const color = k => `var(--${k})`;
+const num = (v, d = 0) => v == null ? "–" : v.toLocaleString("zh-TW", {minimumFractionDigits: d, maximumFractionDigits: d});
+const hm = m => { m = Math.round(m); return `${Math.floor(m / 60)} 小時 ${m % 60} 分`; };
+let data;
+
+function el(tag, attrs = {}, text) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text != null) node.textContent = text;
+  return node;
+}
+function svg(tag, attrs, parent, text) {
+  const node = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+  if (text != null) node.textContent = text;
+  parent.append(node);
+  return node;
+}
+const perWeek = (r, x) => x / r.days * 7;
+const minutes = r => Object.values(r.sports).reduce((s, x) => s + x[1], 0);
+const sessions = r => Object.values(r.sports).reduce((s, x) => s + x[0], 0);
+function name(r) {
+  const [y, m, d] = r.start.split("-").map(Number);
+  return r.k.includes("W") ? `${y}/${m}/${d} 起的一週` : `${y} 年 ${m} 月`;
+}
+function partial(r) {
+  const [y, m] = r.start.split("-").map(Number);
+  const full = r.k.includes("W") ? 7 : new Date(y, m, 0).getDate();
+  return r.days < full ? `（${r.days} 天的紀錄）` : "";
+}
+
+function ticks(lo, hi, n = 4) {
+  const raw = (hi - lo) / n, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(f => f * mag).find(s => s >= raw - 1e-9);
+  const out = [];
+  for (let v = Math.floor(lo / step) * step; ; v += step) {
+    out.push(+v.toFixed(6));
+    if (v >= hi - 1e-9) return out;
+  }
+}
+function bar(x, y, w, h, round) {
+  const r = round ? Math.min(4, w / 2, h) : 0;
+  return `M${x},${y + h}V${y + r}Q${x},${y} ${x + r},${y}H${x + w - r}Q${x + w},${y} ${x + w},${y + r}V${y + h}Z`;
+}
+
+// 直式圖：series 一組以上為堆疊長條，line 為折線
+function chart(id, rows, {series, line, zero = true, ref, max, digits = 0, unit = "", height = 220, label}) {
+  const box = $(id);
+  box.replaceChildren();
+  const total = r => line ? line(r) : series.every(s => s.get(r) == null) ? null : series.reduce((t, s) => t + (s.get(r) || 0), 0);
+  const values = rows.map(total);
+  const known = values.filter(v => v != null);
+  if (!known.length) { box.append(el("p", {class: "none"}, "這段期間沒有數據")); return; }
+  const width = box.clientWidth, pad = {l: 44, r: line ? 44 : 8, t: 18, b: 26};
+  const W = width - pad.l - pad.r, H = height - pad.t - pad.b;
+  const lo = zero ? 0 : Math.min(...known, ref ?? Infinity), hi = max ?? Math.max(...known, ref ?? 0);
+  const ys = ticks(lo, hi), y0 = ys[0], y1 = ys[ys.length - 1];
+  const Y = v => pad.t + H * (1 - (v - y0) / (y1 - y0));
+  const band = W / rows.length, X = i => pad.l + band * (i + .5);
+  const root = svg("svg", {viewBox: `0 0 ${width} ${height}`, height, role: "img", tabindex: 0,
+    "aria-label": `${label}，左右鍵可逐一查看，完整數字在下方數據表`}, box);
+  for (const t of ys) {
+    svg("line", {x1: pad.l, x2: pad.l + W, y1: Y(t), y2: Y(t), stroke: t === y0 ? "var(--axis)" : "var(--grid)"}, root);
+    svg("text", {x: pad.l - 8, y: Y(t) + 4, "text-anchor": "end"}, root, num(t, Number.isInteger(t) ? 0 : 1));
+  }
+  // 橫軸：每年第一格標年份，其餘依寬度標月份
+  const heads = rows.map((r, i) => {
+    const [y, m] = r.start.split("-"), prev = i && rows[i - 1].start.split("-");
+    return !i || prev[0] !== y ? {i, text: `${y}/${+m}`, year: true} : prev[1] !== m ? {i, text: `${+m}月`} : null;
+  }).filter(Boolean);
+  const placed = [];
+  const place = h => {
+    const x = X(h.i);
+    if (placed.every(p => Math.abs(p - x) > 48) && x < width - 14) {
+      placed.push(x);
+      svg("text", {x, y: height - 6, "text-anchor": "middle"}, root, h.text);
+    }
+  };
+  heads.filter(h => h.year).forEach(place);
+  heads.filter(h => !h.year).forEach(place);
+  const hover = svg("rect", {y: pad.t, height: H, width: band, fill: "var(--ink)", opacity: 0}, root);
+  let dot;
+  if (line) {
+    let d = "", pen = false;
+    values.forEach((v, i) => { if (v == null) pen = false; else { d += `${pen ? "L" : "M"}${X(i)},${Y(v)}`; pen = true; } });
+    if (ref != null) reference();
+    svg("path", {d, fill: "none", stroke: color("step"), "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round"}, root);
+    const last = values.findLastIndex(v => v != null);
+    svg("circle", {cx: X(last), cy: Y(values[last]), r: 4, fill: color("step"), stroke: "var(--surface)", "stroke-width": 2}, root);
+    svg("text", {class: "v", x: X(last) + 9, y: Y(values[last]) + 4}, root, num(values[last], digits));
+    dot = svg("circle", {r: 5, fill: color("step"), stroke: "var(--surface)", "stroke-width": 2, visibility: "hidden"}, root);
+  } else {
+    const w = Math.min(24, Math.max(1, band - Math.max(1, Math.min(6, band * .25))));
+    rows.forEach((r, i) => {
+      const parts = series.filter(s => s.get(r) > 0);
+      let base = 0;
+      parts.forEach((s, j) => {
+        const top = base + s.get(r), last = j === parts.length - 1;
+        const gap = !last && Y(base) - Y(top) > 4 ? (band > 8 ? 2 : 1) : 0;
+        svg("path", {d: bar(X(i) - w / 2, Y(top) + gap, w, Math.max(.5, Y(base) - Y(top) - gap), last), fill: color(s.key)}, root);
+        base = top;
+      });
+    });
+    if (ref != null) reference();
+  }
+  function reference() {
+    svg("line", {x1: pad.l, x2: pad.l + W, y1: Y(ref), y2: Y(ref), stroke: "var(--ink2)", "stroke-width": 1.5, "stroke-dasharray": "6 4"}, root);
+  }
+  const tip = el("div", {class: "tip", hidden: "", role: "status"});
+  box.append(tip);
+  let at = -1;
+  function show(i) {
+    at = i;
+    const r = rows[i];
+    tip.replaceChildren(el("p", {class: "t"}, name(r) + partial(r)));
+    const add = (value, text, key) => {
+      const row = el("div");
+      if (key) row.append(el("i", {style: `background:${color(key)}`}));
+      row.append(el("strong", {}, value));
+      if (text) row.append(el("em", {}, text));
+      tip.append(row);
+    };
+    if (values[i] == null) add("沒有數據");
+    else {
+      add(num(values[i], digits) + unit, !line && series.length > 1 ? "合計" : "");
+      if (!line && series.length > 1) [...series].reverse().forEach(s => { if (s.get(r) > 0) add(num(s.get(r), digits) + unit, s.name, s.key); });
+    }
+    tip.hidden = false;
+    const half = tip.offsetWidth / 2, x = X(i);
+    const left = x > width / 2 ? x - band / 2 - 10 - half * 2 : x + band / 2 + 10;
+    tip.style.left = `${Math.max(0, Math.min(width - half * 2, left))}px`;
+    hover.setAttribute("x", X(i) - band / 2);
+    hover.setAttribute("opacity", .07);
+    if (dot) {
+      dot.setAttribute("visibility", values[i] == null ? "hidden" : "visible");
+      if (values[i] != null) { dot.setAttribute("cx", X(i)); dot.setAttribute("cy", Y(values[i])); }
+    }
+  }
+  function hide() { tip.hidden = true; hover.setAttribute("opacity", 0); if (dot) dot.setAttribute("visibility", "hidden"); }
+  root.addEventListener("pointermove", e => {
+    const i = Math.floor((e.clientX - root.getBoundingClientRect().left - pad.l) / band);
+    if (i >= 0 && i < rows.length) show(i); else hide();
+  });
+  root.addEventListener("pointerleave", hide);
+  root.addEventListener("focus", () => { if (root.matches(":focus-visible")) show(at < 0 ? rows.length - 1 : at); });
+  root.addEventListener("blur", hide);
+  root.addEventListener("keydown", e => {
+    const step = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+    if (step) { e.preventDefault(); show(Math.max(0, Math.min(rows.length - 1, at + step))); }
+    if (e.key === "Escape") hide();
+  });
+}
+
+function typeBars(rows) {
+  const box = $("types");
+  box.replaceChildren();
+  const sums = SPORTS.map(([key, label]) => ({key, label,
+    hours: rows.reduce((s, r) => s + (r.sports[key]?.[1] || 0), 0) / 60,
+    n: rows.reduce((s, r) => s + (r.sports[key]?.[0] || 0), 0)}))
+    .filter(s => s.n).sort((a, b) => (a.key === "other") - (b.key === "other") || b.hours - a.hours);
+  const width = box.clientWidth, left = 126, right = 48, rowH = 28;
+  const top = Math.max(...sums.map(s => s.hours));
+  const root = svg("svg", {viewBox: `0 0 ${width} ${rowH * sums.length}`, height: rowH * sums.length, role: "img",
+    "aria-label": sums.map(s => `${s.label} ${num(s.hours)} 小時，${s.n} 次`).join("；")}, box);
+  sums.forEach((s, i) => {
+    const w = Math.max(2, (width - left - right) * s.hours / top), y = rowH * i + 6, r = Math.min(4, w / 2);
+    const g = svg("g", {}, root);
+    svg("title", {}, g, `${s.label}：${num(s.hours, 1)} 小時，${s.n} 次`);
+    svg("rect", {x: 0, y: rowH * i, width, height: rowH, fill: "transparent"}, g);
+    svg("text", {x: left - 10, y: y + 12, "text-anchor": "end"}, g, s.label);
+    svg("path", {d: `M${left},${y}h${w - r}q${r},0 ${r},${r}v${16 - 2 * r}q0,${r} ${-r},${r}h${-(w - r)}z`, fill: color(s.key)}, g);
+    svg("text", {class: "v", x: left + w + 8, y: y + 12}, g, num(s.hours));
+  });
+}
+
+function weighted(rows, field, weight) {
+  const used = rows.filter(r => r[field] != null);
+  const w = used.reduce((s, r) => s + r[weight], 0);
+  return w ? used.reduce((s, r) => s + r[field] * r[weight], 0) / w : null;
+}
+function summary(rows) {
+  const days = rows.reduce((s, r) => s + r.days, 0);
+  return {
+    night: weighted(rows, "night", "nights"),
+    hours: rows.reduce((s, r) => s + minutes(r), 0) / 60 / days * 7,
+    n: rows.reduce((s, r) => s + sessions(r), 0) / days * 7,
+    steps: weighted(rows, "steps", "days"),
+    rhr: weighted(rows, "rhr", "days"),
+  };
+}
+function tiles(rows, before) {
+  const now = summary(rows), old = before.length ? summary(before) : null;
+  const defs = [
+    ["每晚平均睡眠", v => [num(v / 60, 1), "小時"], "night", d => `${num(Math.abs(d))} 分鐘`, 1],
+    ["每週運動時數", v => [num(v, 1), "小時"], "hours", d => `${num(Math.abs(d), 1)} 小時`, .05],
+    ["每週運動次數", v => [num(v, 1), "次"], "n", d => `${num(Math.abs(d), 1)} 次`, .05],
+    ["每日平均步數", v => [num(v), "步"], "steps", d => `${num(Math.abs(d))} 步`, 1],
+    ["靜止心率", v => [num(v, 1), "下／分"], "rhr", d => `${num(Math.abs(d), 1)} 下`, .05],
+  ];
+  $("tiles").replaceChildren(...defs.map(([label, show, key, diff, tiny]) => {
+    const card = el("div", {class: "card tile"}), [value, unit] = show(now[key]), b = el("b", {}, value);
+    b.append(el("small", {}, unit));
+    card.append(el("p", {class: "sub"}, label), b);
+    if (old && old[key] != null) {
+      const d = now[key] - old[key];
+      card.append(el("p", {class: "sub"}, Math.abs(d) < tiny ? "和前一期相同" : `比前一期${d > 0 ? "多" : "少"} ${diff(d)}`));
+    }
+    return card;
+  }));
+}
+function table(rows) {
+  const heads = ["期間", "天數", "運動次數／週", "運動時數／週", ...SPORTS.map(s => `${s[1]}（時／週）`), "中高強度（分／週）", "步數／日", "靜止心率", "夜間睡眠", "小睡", "睡滿 7 小時", "深睡", "快速動眼期", "淺睡"];
+  const head = el("tr");
+  heads.forEach(h => head.append(el("th", {scope: "col"}, h)));
+  const time = m => m == null ? "–" : hm(m);
+  $("table").replaceChildren(head, ...[...rows].reverse().map(r => {
+    const tr = el("tr");
+    [name(r), r.days, num(perWeek(r, sessions(r)), 1), num(perWeek(r, minutes(r)) / 60, 1),
+      ...SPORTS.map(([k]) => num(perWeek(r, r.sports[k]?.[1] || 0) / 60, 1)),
+      num(r.active), num(r.steps), num(r.rhr, 1), time(r.night), time(r.nap), r.goal == null ? "–" : `${r.goal}%`,
+      time(r.deep), time(r.rem), time(r.light)].forEach(v => tr.append(el("td", {}, v)));
+    return tr;
+  }));
+}
+function legend(id, items) {
+  $(id).replaceChildren(...items.map(([k, label]) => {
+    const s = el("span");
+    s.append(el("i", {style: `background:${color(k)}`}), label);
+    return s;
+  }));
+}
+
+function render() {
+  const form = new FormData($("filters")), unit = form.get("unit"), range = form.get("range");
+  const all = data[unit], size = range === "all" ? all.length : unit === "month" ? +range : {3: 13, 12: 52}[range];
+  const rows = all.slice(-size), before = all.slice(-2 * size, -size);
+  tiles(rows, before.length === size ? before : []);
+  const one = (key, get) => [{key, get}];
+  chart("hours", rows, {series: SPORTS.map(([key, label]) => ({key, name: label, get: r => perWeek(r, r.sports[key]?.[1] || 0) / 60})),
+    digits: 1, unit: " 小時", height: 260, label: "每週運動時數"});
+  legend("hoursKey", SPORTS.filter(([k]) => rows.some(r => r.sports[k])));
+  typeBars(rows);
+  chart("active", rows, {series: one("step", r => r.active), ref: 150, unit: " 分鐘", label: "每週中高強度活動"});
+  chart("steps", rows, {series: one("step", r => r.steps), unit: " 步", label: "每日平均步數"});
+  chart("rhr", rows, {line: r => r.rhr, zero: false, digits: 1, unit: " 下／分", label: "靜止心率"});
+  chart("night", rows, {line: r => r.night == null ? null : r.night / 60, zero: false, ref: 7, digits: 1, unit: " 小時", height: 260, label: "每晚平均睡眠"});
+  chart("goal", rows, {series: one("step", r => r.goal), max: 100, unit: "%", label: "睡滿 7 小時的晚上"});
+  const staged = rows.filter(r => r.rem != null);
+  chart("stages", staged, {series: STAGES.map(([key, label]) => ({key, name: label, get: r => r[key] / 60})), digits: 1, unit: " 小時", label: "睡眠結構"});
+  legend("stagesKey", staged.length ? STAGES : []);
+  table(rows);
+}
+
+fetch("data.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+  data = d;
+  $("through").textContent = `小米手環紀錄，從 2025 年 1 月到 ${d.through.replace(/-0?/g, "/")}`;
+  render();
+  $("filters").addEventListener("change", render);
+  let width = innerWidth;
+  addEventListener("resize", () => { if (innerWidth !== width) { width = innerWidth; render(); } });
+}).catch(() => { $("through").textContent = "數據讀取失敗，請重新整理頁面。"; });
+</script>
+</body>
+</html>
