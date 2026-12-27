@@ -16,6 +16,7 @@ from pathlib import Path
 
 START = date(2024, 12, 30)  # 從這天起才有連續配戴的紀錄
 MIN_DAYS = 4                # 少於 4 天的週或月不輸出，避免彙總值等於單日明細
+MIN_COUNT = 3               # 不到 3 次的運動項目合併成「其他」
 MIN_SESSION = 5 * 60        # 不到 5 分鐘的運動視為誤觸
 MAX_INDOOR = 3 * 3600       # 室內運動超過 3 小時視為忘了按停止
 SLEEP_GOAL = 7 * 60
@@ -30,6 +31,7 @@ CATEGORIES = {
                 "outdoor_hiking", "outdoor_riding"},
 }
 CATEGORY_OF = {key: cat for cat, keys in CATEGORIES.items() for key in keys}
+ZONES = ("warm_up", "fat_burning", "aerobic", "anaerobic", "extreme")
 OUTDOOR = {"outdoor_running", "outdoor_walking", "outdoor_hiking", "outdoor_riding"}
 
 
@@ -91,7 +93,10 @@ def load_workouts(root):
             v["start_time"] + v["timezone"] * 900, timezone.utc).date()
         items.append({"device": row["Sid"], "key": row["Key"], "day": local,
                       "start": v["start_time"], "end": v["end_time"],
-                      "seconds": v["duration"]})
+                      "seconds": v["duration"], "kcal": v.get("calories") or 0,
+                      "hr": v.get("avg_hrm") or 0, "load": v.get("train_load") or 0,
+                      "metres": v.get("distance") or 0,
+                      "zones": [v.get(f"hrm_{z}_duration") or 0 for z in ZONES]})
 
     # 兩支手環同時記錄時，重疊超過一半就只留主要那支的紀錄
     items.sort(key=lambda w: (w["device"] != main_device, w["start"]))
@@ -114,7 +119,10 @@ def load_workouts(root):
     for w in kept:
         if w["key"] not in OUTDOOR and w["seconds"] > MAX_INDOOR:
             normal = [s for s in by_key[w["key"]] if s <= MAX_INDOOR]
-            w["seconds"] = statistics.median(normal) if normal else 3600
+            ratio = (statistics.median(normal) if normal else 3600) / w["seconds"]
+            for field in ("seconds", "kcal", "load"):
+                w[field] *= ratio
+            w["zones"] = [z * ratio for z in w["zones"]]
             capped += 1
     print(f"運動 {len(rows)} 筆，去除重複與誤觸後 {len(kept)} 筆，修正時間 {capped} 筆")
     return kept
@@ -123,6 +131,27 @@ def load_workouts(root):
 def mean(values, digits=None):
     values = list(values)
     return round(statistics.fmean(values), digits) if values else None
+
+
+def sport_details(workouts):
+    """各項運動的 [次數, 分鐘, 大卡, 有心率的分鐘, 心率×分鐘, 有氧以上的分鐘, 公尺]。
+
+    不到 MIN_COUNT 次的項目併入 other，避免平均值等於單次紀錄。
+    """
+    counts = Counter(w["key"] for w in workouts)
+    out = {}
+    for w in workouts:
+        item = out.setdefault(w["key"] if counts[w["key"]] >= MIN_COUNT else "other", [0] * 7)
+        minutes = w["seconds"] / 60
+        item[0] += 1
+        item[1] += minutes
+        item[2] += w["kcal"]
+        if w["hr"]:
+            item[3] += minutes
+            item[4] += w["hr"] * minutes
+            item[5] += sum(w["zones"][2:]) / 60
+        item[6] += w["metres"]
+    return {k: [round(x) for x in v] for k, v in out.items()}
 
 
 def summarise(label, first, days, daily, nights, workouts):
@@ -141,24 +170,36 @@ def summarise(label, first, days, daily, nights, workouts):
                             for d in worn) / len(worn) * 7),
         "rhr": mean(rhr, 1) if len(rhr) >= MIN_DAYS else None,
         "nights": len(main), "night": None, "nap": None, "goal": None,
-        "deep": None, "light": None, "rem": None,
+        "deep": None, "light": None, "rem": None, "score": None,
     }
     if len(main) >= MIN_DAYS:
         row["night"] = mean(n["night"] for n in main)
         row["nap"] = mean(n["nap"] for n in slept)
         row["goal"] = round(100 * sum(n["night"] >= SLEEP_GOAL for n in main) / len(main))
-    # 手環 2026 年 1 月下旬才開始分辨快速動眼期；多數晚上有資料才輸出
-    if len(staged) >= MIN_DAYS and len(staged) > 0.8 * len(main):
-        for stage in ("deep", "light", "rem"):
-            row[stage] = mean(n[stage] for n in staged)
+        scores = [daily["sleep"][d]["sleep_score"] for d in days
+                  if d in nights and nights[d]["night"] > 0]
+        row["score"] = mean(x for x in scores if x > 0)
+        # 手環 2026 年 1 月下旬才開始分辨快速動眼期，之前都算在淺睡裡；
+        # 分辨得出的晚上過半時，只用那些晚上計算
+        if len(staged) >= MIN_DAYS and len(staged) >= len(main) / 2:
+            for stage in ("deep", "light", "rem"):
+                row[stage] = mean(n[stage] for n in staged)
+        else:
+            row["deep"] = mean(n["deep"] for n in main)
+            row["light"] = mean(n["light"] + n["rem"] for n in main)
     span = set(days)
+    done = [w for w in workouts if w["day"] in span]
     sports = {}
-    for w in workouts:
-        if w["day"] in span:
-            item = sports.setdefault(CATEGORY_OF.get(w["key"], "other"), [0, 0])
-            item[0] += 1
-            item[1] += w["seconds"] / 60
+    for w in done:
+        item = sports.setdefault(CATEGORY_OF.get(w["key"], "other"), [0, 0])
+        item[0] += 1
+        item[1] += w["seconds"] / 60
     row["sports"] = {c: [n, round(m)] for c, (n, m) in sports.items()}
+    weekly = 7 / len(worn)
+    row["kcal"] = round(sum(w["kcal"] for w in done) * weekly)
+    row["load"] = round(sum(w["load"] for w in done) * weekly)
+    row["zones"] = [round(sum(w["zones"][i] for w in done) / 60 * weekly)
+                    for i in range(len(ZONES))]
     return row
 
 
@@ -181,7 +222,14 @@ def build(root):
                for first, days in sorted(groups.items())]
         return [r for r in out if r]
 
+    first_days = sorted(months)
+    details = {}
+    for name, count in (("3", 3), ("12", 12), ("all", len(first_days))):
+        since = first_days[-count:][0]
+        details[name] = sport_details([w for w in workouts if since <= w["day"] <= last])
+
     return {
+        "details": details,
         "through": last.isoformat(),
         "month": rows(months, lambda d: d.strftime("%Y-%m")),
         "week": rows(weeks, lambda d: "%d-W%02d" % d.isocalendar()[:2]),
