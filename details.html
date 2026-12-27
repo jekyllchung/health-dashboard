@@ -407,7 +407,7 @@ function render() {
   table(rows);
 }
 
-fetch("data.json").then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
+fetch("data.json", {cache: "no-cache"}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).then(d => {
   data = d;
   $("through").textContent = `小米手環紀錄，從 2025 年 1 月到 ${d.through.replace(/-0?/g, "/")}`;
   render();

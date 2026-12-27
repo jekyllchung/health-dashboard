@@ -259,7 +259,8 @@ function inbody() {
   $("bodyNote").textContent = note;
 }
 
-Promise.all(["data.json", "figure/tracks.json"].map(u => fetch(u).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }))).then(([all, t]) => {
+// no-cache：每次都向伺服器確認版本，避免瀏覽器拿舊數據配新程式
+Promise.all(["data.json", "figure/tracks.json"].map(u => fetch(u, {cache: "no-cache"}).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }))).then(([all, t]) => {
   data = {...all.home, details12: all.details["12"]};
   tracks = t;
   $("period").textContent = `近一年的平均，數據到 ${all.through.replace(/-0?/g, "/")}`;
@@ -274,4 +275,7 @@ Promise.all(["data.json", "figure/tracks.json"].map(u => fetch(u).then(r => { if
   $("tour").addEventListener("click", () => { touring = !touring; tourStart = performance.now(); tourLabel(); });
   addEventListener("hashchange", () => { const id = location.hash.slice(1); if (MODES[id] && id !== mode) { stopTour(); setMode(id); } });
   addEventListener("resize", () => { shown = -1; panel(mode); if (still.matches) requestAnimationFrame(draw); });
-}).catch(() => { $("period").textContent = "數據讀取失敗，請重新整理頁面。"; });
+}).catch(error => {
+  console.error(error);
+  $("period").textContent = "數據讀取失敗，請重新整理頁面。";
+});
