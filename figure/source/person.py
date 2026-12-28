@@ -6,7 +6,7 @@ from cloth import WEAR
 CUT=-3.05   # 短褲褲口（膝上）
 SPORT=('strength','aerobic')
 N=800
-CAM.update({'q3':((-40,7,46),(0,.9,0),20.5),'warr':((0,6,60),(0,.9,0),20.5),'q3s':((-53,9,28),(0,1.35,0),22),'sit':((-57,9,20),(0,-3.1,.6),13.6),'sideB':((-60,12,10),(0,2.2,.1),23),'bed2':((-60,17,.55),(0,1.0,.55),22.5)})
+CAM.update({'q3':((-40,7,46),(0,.9,0),20.5),'warr':((0,6,60),(0,.9,0),20.5),'sideU':((-60,11,14),(0,.15,.4),19.6),'sit':((-57,9,20),(0,-3.1,.6),13.6),'sideB':((-60,12,10),(0,2.2,.1),23),'bed2':((-60,17,.55),(0,1.0,.55),22.5)})
 SEG=('upperarm','lowerarm','wrist','finger','metacarpal')
 def frame(cam):
     pos,look,size=CAM[cam]; pos,look=np.array(pos,float),np.array(look,float); f=norm(look-pos); r=norm(np.cross(f,[0,1,0])); return look,size,f,r,np.cross(r,f)
@@ -56,7 +56,7 @@ def passes(pose,cam,n,samples,tmp,mode):
     s.cycles.samples=8; s.cycles.pixel_filter_type='BLACKMAN_HARRIS'; s.cycles.filter_width=1.5; emis_flat(M); e=rd_(tmp+'c.png')
     P,R=pose.P,pose.lastR; q=P['head']-look; up=R['head']@np.array([0,1.,0])
     head=(n/2+q@r/size*n,n/2-q@u/size*n,np.degrees(np.arctan2(up@r,up@u)),q@f/40+.5,n/size)
-    return dict(side=np.array(cam in('side','sideR','sideB'),float),a=a,id=c,map=m,kind=e,head=np.array(head))
+    return dict(side=np.array(cam in('side','sideR','sideB','sideU'),float),a=a,id=c,map=m,kind=e,head=np.array(head))
 def emis_flat(M):
     for n,m in M.items():
         nt=m.node_tree; e=nt.nodes['E']; [nt.links.remove(l) for l in list(e.inputs[1].links)]; e.inputs[1].default_value=1; [nt.links.remove(l) for l in list(e.inputs[0].links)]; e.inputs[0].default_value=(*{'shoes':(1,0,0),'eq':(0,1,0),'acc':(0,0,1)}.get(n,(0,0,0)),1)

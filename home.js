@@ -12,7 +12,7 @@ const CLIPS = {
   deadlift: {ms: 1250, hold: [550, 700], alt: "穿無袖上衣和運動鞋做硬舉的人，衣服上是夕陽下的山"},
   step: {name: "踏板", ms: 620, hold: [90, 180], alt: "穿運動服和運動鞋踩上踏板並抬膝的人"},
   bike: {name: "飛輪", ms: 1000, loop: true, alt: "騎飛輪的人"},
-  ubound: {name: "Ubound", ms: 1050, loop: true, alt: "在彈跳床上雙手叉腰、屈膝騰空跳起的人"},
+  ubound: {name: "Ubound", ms: 900, loop: true, alt: "在彈跳床上前傾上身、收腿騰空的人，頭的位置不動"},
   strong: {name: "Strong Nation", ms: 3400, loop: true, alt: "做波比跳的人"},
   sit: {ms: 2600, hold: [500, 500], alt: "穿蓮花圖案瑜珈服、光腳盤腿合掌靜坐的人"},
 };
@@ -62,7 +62,7 @@ function load(name) {
   const n = tracks[name].head.length;
   const list = Array.from({length: n}, (_, i) => {
     const image = new Image();
-    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp?v=7`;
+    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp?v=8`;
     return image;
   });
   return frames[name] = list;
@@ -97,7 +97,7 @@ function tagsFor(name) {
     deadlift: [["arm", [17, 24], `${num(inbody.arms.left.standard)}–${num(inbody.arms.right.standard)}%`, "手臂肌肉占標準"], ["heart", [82, 20], `${last.muscle} kg`, "骨骼肌"]],
     step: [["heart", [18, 24], ...heart], ["thighL", [84, 46], ...steps]],
     bike: [["heart", [18, 24], ...heart], ["thigh", [15, 62], count("bike"), "飛輪"]],
-    ubound: [["heart", [18, 26], ...heart], ["thighL", [84, 40], ...steps]],
+    ubound: [["heart", [17, 24], ...heart], ["thighL", [86, 52], ...steps]],
     strong: [["thighL", [15, 36], ...steps], ["heart", [86, 28], ...heart]],
     sit: [["heart", [16, 34], ...calm], ["thighL", [84, 44], ...often]],
   }[name];

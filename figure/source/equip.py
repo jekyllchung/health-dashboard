@@ -65,7 +65,7 @@ def equip(e,m,S,g,t=None):
     if k=='floor': box((0,F-.12,-1.3),(6,.2,17.5),m,.08)
     if k=='tramp':
         _,y,dip=e; n=60; ang=np.linspace(0,2*np.pi,n,endpoint=False); V=[[0,y+dip,0]];FF=[]
-        for j,rr in enumerate((1.4,2.8,3.95)): V+=[[rr*np.cos(a),y+dip*[.95,.5,0][j],rr*np.sin(a)] for a in ang]
+        for j,rr in enumerate((1.4,2.8,3.95)): V+=[[rr*np.cos(a),y+dip*[1,.9,0][j],rr*np.sin(a)] for a in ang]
         FF+=[[0,1+(i+1)%n,1+i] for i in range(n)]
         for j in (0,1): FF+=[[1+j*n+i,1+j*n+(i+1)%n,1+j*n+n+(i+1)%n,1+j*n+n+i] for i in range(n)]
         mesh('mat',np.array(V),FF,m)

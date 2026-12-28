@@ -4,7 +4,7 @@ from person import *
 CLIPS={'deadlift':('strength','side',[(deadlift,ease(i/13)) for i in range(14)]),
 'step':('aerobic','sideR',[(step,i/8) for i in range(9)]),
 'bike':('aerobic','sideR',[(bike,2*np.pi*i/12) for i in range(12)]),
-'ubound':('aerobic','q3s',[(ubound,2*np.pi*i/14) for i in range(14)]),
+'ubound':('aerobic','sideU',[(ubound,2*np.pi*i/14) for i in range(14)]),
 'strong':('aerobic','sideB',[(strong,i/30) for i in range(30)]),
 'sit':('mind','sit',[(sit,-np.pi/2+np.pi*i/5) for i in range(6)]),
 'sleep':('sleep','bed2',[(sleep,-np.pi/2+np.pi*i/4) for i in range(5)])}

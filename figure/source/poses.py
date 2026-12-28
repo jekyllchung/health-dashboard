@@ -66,16 +66,20 @@ def bike(ph):
     for q,x in (('L',1),('R',-1)): p.arm(q,(x*1.35,1.45,4.05),(x*.7,-1,-.2),hand=(-x*.1,-.35,1),curl=52)
     return p.out(),[('bike',ph,bb,r)]
 def ubound(ph):
-    """雙手叉腰，在彈跳床上屈膝張腿騰空"""
-    t=(ph/(2*np.pi))%1; M=FLOOR+1.5; c=.34
-    if t<c: q=np.sin(np.pi*t/c); air=0; dip=-.55*q; hy=M+dip+8.0-1.25*q; k=.22*q
-    else: v=(t-c)/(1-c); air=4*v*(1-v); dip=0; hy=M+8.0+2.0*air; k=ease(min(1,air*1.15))
-    p=Pose((0,hy,-.35*k),7*k+6*(1-air)*(t<c)); p.spine(3*k); p.head(-6*k,34)
+    """頭的位置固定、上身前傾；騰空時收腿、臀部往後上方壓縮，落下時雙腳把床面往下踩"""
+    t=(ph/(2*np.pi))%1; M=FLOOR+1.5; c=.40
+    if t<c: k=0; dip=-.75*np.sin(np.pi*t/c)
+    else: v=(t-c)/(1-c); k=ease(min(1,1.12*4*v*(1-v))); dip=0
+    HEAD=np.array([0,6.05,2.75])        # 頭在整個循環裡都在同一點
+    lean=lerp(24,43,k); hip=np.array([0,M+7.2,-.6])
+    for _ in range(3):
+        p=Pose(hip,float(lean)); p.spine(float(lerp(6,16,k))); p.head(float(lerp(-18,-42,k))); p.out(); hip=hip+(HEAD-p.P['head'])*[0,1,1]
     for q,x in (('L',1),('R',-1)):
-        dn=np.array([x*1.45,M+dip+ANK+(2.0*air*.35),.1]); up=np.array([x*2.05,hy-4.75,.75])
-        p.leg(q,lerp(dn,up,k if air else 0),pole=(x*lerp(.35,1.15,k),.1,1),toe=lerp((x*.3,0,1),(x*.55,-.55,1),k if air else 0),flat=False)
-    p.out(); R=p.rR; hp=np.array([0,hy,-.35*k])
-    for q,x in (('L',1),('R',-1)): p.arm(q,hp+R@np.array([x*2.05,1.45,-.35]),(x,.05,-.75),hand=R@np.array([-x*.35,-.55,.8]),curl=30,close=True)
+        dn=np.array([x*1.15,M+dip*.9+ANK+.08,.1]); up=np.array([x*1.0,hip[1]-4.05,hip[2]+1.75])
+        p.leg(q,lerp(dn,up,k),pole=(x*.12,.35,1),toe=lerp((x*.12,0,1),(x*.1,-.5,1),k),flat=False)
+    p.out()
+    for q,x,o in (('R',-1,0),('L',1,.35)):
+        sh=p.P['upperarm01.'+q]; p.arm(q,sh+lerp((x*.35,-3.0,1.1-o),(-x*.25,-1.35,2.55+o),k),(x*.55,-.5,-1),hand=lerp((0,-.5,1),(-x*.1,.75,.55),k),curl=62,close=True)
     return p.out(),[('tramp',M,dip)]
 def _K(hip,lean,sp,nod,ank,ax,toe,wr,hand,pole,curl): return dict(hip=hip,lean=lean,sp=sp,nod=nod,ank=ank,ax=ax,toe=toe,wr=wr,hand=hand,pole=pole,curl=curl)
 G=FLOOR+ANK; Z0=1.9; HZ=4.3
