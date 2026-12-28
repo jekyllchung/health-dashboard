@@ -62,7 +62,7 @@ function load(name) {
   const n = tracks[name].head.length;
   const list = Array.from({length: n}, (_, i) => {
     const image = new Image();
-    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp?v=9`;
+    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp?v=10`;
     return image;
   });
   return frames[name] = list;

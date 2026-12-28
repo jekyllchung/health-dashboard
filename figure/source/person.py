@@ -78,7 +78,7 @@ def tint(c,mode):
     """同一個人，只讓夜晚偏靛藍、瑜珈偏青綠"""
     if mode=='sleep': M=np.array([[.84,.07,.02],[.05,.84,.05],[.0,.22,1.02]]); return np.clip(c@M.T*1.12+np.array([.02,.02,.06]),0,1)
     return c
-CAL=dict(base=20,k=1.0,ear=(486,168))
+CAL=dict(base=20,k=.87,dn=.22,ear=(486,168))   # k：頭的大小；dn：頭往衣領靠近多少分米（原圖約 8.2 頭身）
 def cam_side(d): return float(d.get('side',0))
 _ci={}
 def collar(pose,cam,n):
@@ -117,7 +117,7 @@ def compose(d,mode,sleep=False,cal=CAL,gear=None,col=None):
     nk=(Y>4.6)&(skin[...,0]>.4)&(c[...,2]/A[...,0]<.3)&(np.abs(X)<1.9)
     ed=cv2.GaussianBlur(ed.astype('f'),(0,0),.6)[...,None]; body=body*(1-.42*np.clip(ed,0,1)); al=a[...,3:]
     # 頭
-    hx,hy,ang,hd,ppd=d['head']; hs=ppd/90*1.0*cal['k']; th=np.radians(ang+cal['base']); ex,ey=cal['ear']
+    hx,hy,ang,hd,ppd=d['head']; tc=(np.array(col[0])+col[1])/2-(hx,hy); hx,hy=np.array([hx,hy])+tc/np.linalg.norm(tc)*cal['dn']*ppd; hs=ppd/90*1.0*cal['k']; th=np.radians(ang+cal['base']); ex,ey=cal['ear']
     co,si=np.cos(th)*hs,np.sin(th)*hs; Mx=np.array([[co,-si,hx-(co*ex-si*ey)],[si,co,hy-(si*ex+co*ey)]])
     hi=art('head_sleep' if sleep else 'head').copy(); al0=hi[...,3:]/255; pm=np.dstack([hi[...,:3]/255*al0,al0]); pm=cv2.GaussianBlur(pm,(0,0),.75)
     hw=cv2.warpAffine(pm,Mx,(w,h),flags=cv2.INTER_AREA)
