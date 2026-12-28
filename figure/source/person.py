@@ -80,7 +80,15 @@ def tint(c,mode):
     return c
 CAL=dict(base=20,k=1.0,ear=(486,168))
 def cam_side(d): return float(d.get('side',0))
-def compose(d,mode,sleep=False,cal=CAL,gear=None):
+_ci={}
+def collar(pose,cam,n):
+    """衣領後緣與前緣的中點在畫面上的位置"""
+    if not _ci:
+        q=b.meshes['cloth'][0]; m=np.abs(q[:,0])<.3; o=np.arange(len(q))
+        for k,z in (('b',-1),('f',1)): c=o[m&(q[:,2]*z>0)]; _ci[k]=c[np.argsort(-q[c,1])[:8]]
+    look,size,f,r,u=frame(cam); S=pose.result[0]['cloth']; g=lambda k:S[_ci[k]].mean(0)-look
+    B,F=[np.array([n/2+g(k)@r/size*n,n/2-g(k)@u/size*n]) for k in 'bf']; return B,F+(F-B)*.05
+def compose(d,mode,sleep=False,cal=CAL,gear=None,col=None):
     a,c,m,e=[d[k].astype('f4') for k in ('a','id','map','kind')]; h,w=a.shape[:2]; H=lambda q:hexc(q)/255
     sh=np.clip(a[...,:3].mean(-1)/np.maximum(a[...,3],.02),0,1)[...,None]; s=np.clip((sh-.40)/.52,0,1); s2=np.clip((sh-.50)/.46,0,1)
     A=np.maximum(c[...,3:],1e-3); skin,cloth=c[...,:1]/A,c[...,1:2]/A; A2=np.maximum(e[...,3:],1e-3); shoe,eq,acc=[e[...,i:i+1]/A2 for i in range(3)]
@@ -106,17 +114,23 @@ def compose(d,mode,sleep=False,cal=CAL,gear=None):
     # 材質交界與輪廓壓一條深線，接近原圖的筆觸
     lab=np.dstack([skin,cloth,shoe,eq,acc,met]); dep=np.where(m[...,3]>.5,m[...,2]*40,99).astype('f')
     ed=np.maximum((cv2.dilate(lab,np.ones((3,3)))-cv2.erode(lab,np.ones((3,3)))).max(-1),np.clip((dep-cv2.erode(dep,np.ones((3,3)))-.35)*2,0,1)*(dep<50))
-    nk=(Y>5.0)&(skin[...,0]>.5)&(c[...,2]/A[...,0]<.3); body=np.where(nk[...,None],body*.62,body)
+    nk=(Y>4.6)&(skin[...,0]>.4)&(c[...,2]/A[...,0]<.3)&(np.abs(X)<1.9)
     ed=cv2.GaussianBlur(ed.astype('f'),(0,0),.6)[...,None]; body=body*(1-.42*np.clip(ed,0,1)); al=a[...,3:]
     # 頭
     hx,hy,ang,hd,ppd=d['head']; hs=ppd/90*1.0*cal['k']; th=np.radians(ang+cal['base']); ex,ey=cal['ear']
     co,si=np.cos(th)*hs,np.sin(th)*hs; Mx=np.array([[co,-si,hx-(co*ex-si*ey)],[si,co,hy-(si*ex+co*ey)]])
     hi=art('head_sleep' if sleep else 'head').copy(); al0=hi[...,3:]/255; pm=np.dstack([hi[...,:3]/255*al0,al0]); pm=cv2.GaussianBlur(pm,(0,0),.75)
-    hw=cv2.warpAffine(pm,Mx,(w,h),flags=cv2.INTER_AREA); ha=hw[...,3:]; hc=tint(hw[...,:3]/np.maximum(ha,1e-3),mode)
+    hw=cv2.warpAffine(pm,Mx,(w,h),flags=cv2.INTER_AREA)
     yy,xx=np.mgrid[0:h,0:w]; iv=cv2.invertAffineTransform(Mx); sy=iv[1,0]*xx+iv[1,1]*yy+iv[1,2]; sx=iv[0,0]*xx+iv[0,1]*yy+iv[0,2]
-    neck=(sy>np.interp(sx,[430,470,560,600],[196,208,204,190])); arm=c[...,2]/A[...,0]
-    near=(m[...,3]>.5)&(m[...,2]<hd-.95/40)&((arm>.4)|(eq[...,0]+acc[...,0]>.5)); cover=near|(neck&(cloth[...,0]>.5))
+    import neck as N_
+    hw=hw*N_.above(sx,sy)[...,None]; nl=N_.layer(art('head_sleep' if sleep else 'head'),Mx,*col,w,h); hw=hw+nl*(1-hw[...,3:]); ha=hw[...,3:]; hc=tint(hw[...,:3]/np.maximum(ha,1e-3),mode)
+    neck=N_.above(sx,sy)<.5; arm=c[...,2]/A[...,0]
+    nk2=nk&(cv2.blur(nk.astype('f'),(9,9))>.15); near=(m[...,3]>.5)&(m[...,2]<hd-.95/40)&((arm>.4)|(eq[...,0]+acc[...,0]>.5)); near=cv2.morphologyEx(near.astype('uint8'),cv2.MORPH_OPEN,np.ones((7,7),'uint8'))>0; cc=(cloth[...,0]>.5).astype('uint8'); _,cl_,cs,_=cv2.connectedComponentsWithStats(cc,connectivity=4); big=cs[cl_,4]>500; cover=near|(neck&(cc>0)&big)
     cov=cv2.GaussianBlur(cover.astype('f'),(0,0),.55)[...,None]; ha=ha*(1-cov)
+    # 模型自己的脖子換成人像的膚色；衣領加一圈羅紋
+    wn=(nl[...,3]>.9).astype('f'); g=lambda z:cv2.GaussianBlur(z,(0,0),6); nt=g(hc*wn[...,None])/np.maximum(g(wn),1e-3)[...,None]; kk=(nk&(g(wn)>2e-3)).astype('f'); kk=cv2.GaussianBlur(kk,(0,0),.5)[...,None]; body=body*(1-kk)+nt*(.96+g2*.3)*kk
+    vis=((nl[...,3]>.5)|nk)&(cloth[...,0]<.5)&(m[...,3]>.5); rad=max(3,round(.13*ppd)); K_=cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(2*rad+1,)*2); band=cv2.dilate(vis.astype('uint8'),K_).astype('f')*(cloth[...,0]>.5)*(c[...,2]/A[...,0]<.6); inn=cv2.erode(band,np.ones((3,3)))
+    band=cv2.GaussianBlur(band,(0,0),.6)[...,None]; line=cv2.GaussianBlur(np.clip(band[...,0]-inn,0,1),(0,0),.6)[...,None]; body=body*(1-.20*band-.22*line)
     # 下巴在脖子和衣領上的影子
     shd=cv2.GaussianBlur((ha*(~neck)[...,None]).astype('f'),(0,0),7); shd=np.roll(shd,6,0)[...,None]*(1-cover[...,None]); 
     out=al+ha*(1-al); col=(hc*ha+body*al*(1-ha))/np.maximum(ha+al*(1-ha),1e-3)

@@ -28,5 +28,5 @@ if __name__=='__main__':
     else:
         os.makedirs('new',exist_ok=True); only=sys.argv[2].split(',') if len(sys.argv)>2 else CLIPS
         for n in only:
-            for i in range(len(CLIPS[n][2])): compose(dict(np.load(f'data2/{n}/{i:02d}.npz')),CLIPS[n][0],n in('sleep','sit'),gear=n).save(f'new/{n}-{i:02d}.webp',quality=86,alpha_quality=94,method=5)
-        json.dump(tracks(),open('new/tracks.json','w'),separators=(',',':'))
+            for i in range(len(CLIPS[n][2])): compose(dict(np.load(f'data2/{n}/{i:02d}.npz')),CLIPS[n][0],n in('sleep','sit'),gear=n,col=collar(posed(*CLIPS[n][2][i]),CLIPS[n][1],N)).save(f'new/{n}-{i:02d}.webp',quality=86,alpha_quality=94,method=5)
+        if len(sys.argv)<4: json.dump(tracks(),open('new/tracks.json','w'),separators=(',',':'))
