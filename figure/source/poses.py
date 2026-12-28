@@ -23,11 +23,12 @@ class Pose:
         # aim the foot like at rest (sole flat) turned to toe direction
         t=np.asarray(toe,float); y=np.degrees(np.arctan2(t[0],t[2])); pitch=0 if flat else np.degrees(np.arctan2(-t[1],np.hypot(t[0],t[2])))
         s.add(f'foot.{side}',('abs',rot(Y,y-(0 if side=='L' else 0))@rot(X,pitch))); return s
-    def arm(s,side,wrist,pole,hand=None,curl=None,twist=0):
+    def arm(s,side,wrist,pole,hand=None,curl=None,twist=0,close=False):
         s.r=b.ik(s.r,(f'upperarm01.{side}',f'lowerarm01.{side}',f'wrist.{side}'),wrist,pole,root=s.root,rootR=s.rR)
         if twist: s.add(f'lowerarm02.{side}',('twist',twist))
         if hand is not None: s.add(f'wrist.{side}',('dir',hand,f'finger3-1.{side}'))
         if curl: s.r=b.curl(s.r,side,curl)
+        if close: s.r=b.close(s.r,side)
         return s
     def out(s):
         R,P=b.solve(s.r,s.root,s.rR); s.P=P; return b.skin(R,P)
@@ -56,6 +57,7 @@ def step(u):
         p.arm(q,sh+lerp((x*.35,-3.1,-1.5),(-x*.25,-.55,2.75),w),(x*.5,-.6,-1),hand=lerp((0,-1,.1),(0,.9,.4),w),curl=55)
     return p.out(),[('step',top,2.55)]
 def bike(ph):
+    ph=-ph   # 往前踩：腳在最高點時往前、往下
     hip=(0,.05,-1.55); p=Pose(hip,33,0,1.2*np.sin(ph)); p.spine(13); p.head(-34)
     bb=np.array([0,-4.75,.3]); r=1.7
     for q,x,a in (('R',-1,ph),('L',1,ph+np.pi)):
@@ -64,43 +66,46 @@ def bike(ph):
     for q,x in (('L',1),('R',-1)): p.arm(q,(x*1.35,1.45,4.05),(x*.7,-1,-.2),hand=(-x*.1,-.35,1),curl=52)
     return p.out(),[('bike',ph,bb,r)]
 def ubound(ph):
-    # knee lift alternates; the mat dips under the standing leg
-    k=np.sin(ph); air=abs(np.cos(ph)); y=FLOOR+1.95-.32*abs(k)+.35*air
-    p=Pose((0,y+8.05+.25*air,0),4,0,0); p.spine(2,10*k); p.head(-3)
-    for q,x,w in (('L',1,max(0,k)),('R',-1,max(0,-k))):
-        g=np.array([x*1.0,y+ANK+.1*air,.1]); up=np.array([x*1.0,y+4.0,2.2]); e=ease(w)
-        p.leg(q,lerp(g,up,e)+np.array([0,0,-1.0*np.sin(np.pi*w)*.5]),toe=(0,-.35*air-.5*e,1),flat=False)
-    p.out(); c=p.P
-    for q,x,w in (('R',-1,.5+.5*k),('L',1,.5-.5*k)):
-        p.arm(q,c['upperarm01.'+q]+lerp((x*.6,-3.0,-1.3),(-x*.1,.9,2.6),w),(x*.8,-.6,-.8),hand=lerp((0,-1,.1),(0,1,.3),w),curl=58)
-    return p.out(),[('tramp',FLOOR+1.95,-.42*abs(k)*(1-air*.5),(1.0 if k<0 else 1.0)*(-1 if k>0 else 1))]
-def strong(u):
-    e=ease(u); yaw=lerp(-38,24,e)
-    p=Pose(lerp((0,-.35,-.6),(0,-.15,.55),e),lerp(6,8,e),yaw); p.spine(5,lerp(-16,30,e)); p.head(0,lerp(44,-42,e))
-    p.leg('L',(1.0,FLOOR+ANK,2.2),pole=(.15,0,1),toe=(.1,0,1))
-    p.leg('R',(-1.0,FLOOR+ANK+lerp(.05,.75,e),lerp(-2.3,-1.9,e)),pole=(-.3,0,1),toe=(-.45,-lerp(.05,.9,e),1),flat=False)
-    p.out(); hd=p.P['head']
-    p.arm('L',hd+lerp((.9,-.75,2.35),(1.15,-.9,1.35),e),(.6,-1,.1),hand=(-.15,.8,.35),curl=78)
-    s=p.P['upperarm01.R']; p.arm('R',lerp(hd+np.array([-.95,-.85,1.5]),s+np.array([.95,.35,4.75]),e),lerp((-.7,-1,.1),(-.9,-.6,-.2),e),hand=lerp((.15,.8,.35),(.12,.02,1),e),curl=78)
-    return p.out(),[]
-def tree(u):
-    e=ease(u); p=Pose((-.12*e-.0,hipL[1],hipL[2])); 
-    p.leg('R',(-.95+.15*e,FLOOR+ANK,.08),toe=(-.12,0,1))
-    f=lerp((1.3,FLOOR+ANK,.08),(-.02,-3.75,.62),e)+np.array([1.4,.2,.4])*np.sin(np.pi*u)*.7
-    p.leg('L',f,pole=lerp((.15,0,1),(1,.05,.28),min(1,u*1.5)),toe=(.2,0,1))
-    if u>0: p.r['foot.L']=p.r['foot.L'][:-1]+[('abs',rot(Z,lerp(0,-62,e))@rot(Y,lerp(10,60,e))@rot(X,lerp(0,48,e)))]
-    p.out(); c=p.P
+    """雙手叉腰，在彈跳床上屈膝張腿騰空"""
+    t=(ph/(2*np.pi))%1; M=FLOOR+1.5; c=.34
+    if t<c: q=np.sin(np.pi*t/c); air=0; dip=-.55*q; hy=M+dip+8.0-1.25*q; k=.22*q
+    else: v=(t-c)/(1-c); air=4*v*(1-v); dip=0; hy=M+8.0+2.0*air; k=ease(min(1,air*1.15))
+    p=Pose((0,hy,-.35*k),7*k+6*(1-air)*(t<c)); p.spine(3*k); p.head(-6*k,34)
     for q,x in (('L',1),('R',-1)):
-        w=np.array([[x*3.3,-.1,.4],[x*6.3,5.6,.3],[x*.42,9.45,.5]]); t=e; pos=(1-t)**2*w[0]+2*t*(1-t)*w[1]+t*t*w[2]
-        p.arm(q,pos,(x,.1,-.25),hand=lerp((x*.1,-1,.1),(-x*.02,1,.0),e) if e<.4 or e>.6 else (x,.3,0),curl=6)
-    return p.out(),[('mat',)]
-def warrior(u=1):
-    e=ease(u); hip=lerp((0,hipL[1]-.15,0),(.55,-2.75,0),e); p=Pose(hip,0,0); p.head(0,lerp(0,78,e))
-    p.leg('L',lerp((1.6,FLOOR+ANK,0),(4.35,FLOOR+ANK,.05),e),pole=(1,.1,.25),toe=lerp((.2,0,1),(1,0,.06),e))
-    p.leg('R',lerp((-1.6,FLOOR+ANK,0),(-4.7,FLOOR+ANK,-.1),e),pole=(-.4,.2,1),toe=(-.1,0,1))
-    p.out(); c=p.P
-    for q,x in (('L',1),('R',-1)): s=c['upperarm01.'+q]; p.arm(q,lerp(s+np.array([x*1.6,-4.4,.3]),s+np.array([x*4.85,.12,.0]),e),(0,-.4,-1),hand=lerp((x*.1,-1,.1),(x,0,.05),e),curl=5)
-    return p.out(),[('mat',)]
+        dn=np.array([x*1.45,M+dip+ANK+(2.0*air*.35),.1]); up=np.array([x*2.05,hy-4.75,.75])
+        p.leg(q,lerp(dn,up,k if air else 0),pole=(x*lerp(.35,1.15,k),.1,1),toe=lerp((x*.3,0,1),(x*.55,-.55,1),k if air else 0),flat=False)
+    p.out(); R=p.rR; hp=np.array([0,hy,-.35*k])
+    for q,x in (('L',1),('R',-1)): p.arm(q,hp+R@np.array([x*2.05,1.45,-.35]),(x,.05,-.75),hand=R@np.array([-x*.35,-.55,.8]),curl=30,close=True)
+    return p.out(),[('tramp',M,dip)]
+def _K(hip,lean,sp,nod,ank,ax,toe,wr,hand,pole,curl): return dict(hip=hip,lean=lean,sp=sp,nod=nod,ank=ank,ax=ax,toe=toe,wr=wr,hand=hand,pole=pole,curl=curl)
+G=FLOOR+ANK; Z0=1.9; HZ=4.3
+_st=_K((hipL[1],Z0),0,0,0,(G,Z0+.1),1.15,(0,0,1),(2.75,-.2,Z0+.7),(0,-1,.15),(1,0,-1),22)
+_sq=_K((-4.55,Z0-1.35),60,14,-46,(G,Z0+.1),1.45,(0,0,1),(1.75,FLOOR+.62,HZ),(0,-.12,1),(.8,.2,-.7),4)
+_pl=_K((-4.25,.05),72,0,-34,(FLOOR+1.35,-7.25),1.0,(0,-1,.32),(1.75,FLOOR+.62,HZ),(0,-.12,1),(.7,.1,-1),4)
+_lo=_K((-5.75,.05),84,0,-34,(FLOOR+1.35,-7.35),1.0,(0,-1,.32),(1.95,FLOOR+.62,HZ),(0,-.12,1),(.7,.5,-1),4)
+_ld=_K((hipL[1]-1.9,Z0-.75),27,4,-14,(G,Z0+.1),1.25,(0,0,1),(2.2,-2.2,Z0+1.0),(0,-.8,.5),(1,0,-1),20)
+_ju=_K((hipL[1]+1.4,Z0+.1),-3,-5,-6,(G+1.2,Z0-.25),1.05,(0,-1,.55),(1.35,hipL[1]+11.3,Z0+.7),(0,1,.05),(1,0,-.2),8)
+BURPEE=[(0,_st),(.05,_st),(.19,_sq),(.24,_sq),(.34,_pl),(.38,_pl),(.46,_lo),(.54,_pl),(.57,_pl),(.67,_sq),(.70,_sq),(.75,_ld),(.84,_ju),(.93,_ld),(1,_st)]
+def strong(u):
+    """波比跳：站立、下蹲撐地、雙腳後跳成棒式、伏地挺身、收腳、舉手跳起"""
+    u=u%1
+    for (a,A),(c,C) in zip(BURPEE,BURPEE[1:]):
+        if a<=u<=c: break
+    w=ease((u-a)/(c-a)); k={n:lerp(A[n],C[n],w) for n in A}
+    hop=.9*np.sin(np.pi*w) if (A is _sq and C is _pl) or (A is _pl and C is _sq) else 0   # 雙腳同時跳
+    p=Pose((0,k['hip'][0]+hop*.35,k['hip'][1]),float(k['lean'])); p.spine(float(k['sp'])); p.head(float(k['nod']))
+    for q,x in (('L',1),('R',-1)):
+        p.leg(q,(x*k['ax'],k['ank'][0]+hop,k['ank'][1]),pole=(x*.25,.15,1),toe=(x*.12+k['toe'][0],k['toe'][1],k['toe'][2]),flat=False)
+        wx,wy,wz=k['wr']; px,py,pz=k['pole']; p.arm(q,(x*wx,wy,wz),(x*px,py,pz),hand=k['hand'],curl=float(k['curl']),close=True)
+    return p.out(),[('floor',)]
+def sit(u=0):
+    """盤腿、雙手合掌在胸前；u 是呼吸的相位"""
+    br=np.sin(u); hy=FLOOR+1.2; p=Pose((0,hy,0),2); p.spine(-1-1.3*br); p.head(5+1.0*br)
+    for q,x in (('L',1),('R',-1)):
+        p.leg(q,(-x*.25,FLOOR+(.62 if q=='R' else .95),2.35 if q=='R' else 1.75),pole=(x,.12,.35),toe=(-x,-.25,.35),flat=False)
+    p.out(); c=p.P['spine01']
+    for q,x in (('L',1),('R',-1)): p.arm(q,c+np.array([x*.33,-.55+.10*br,2.35+.08*br]),(x,-.75,-.25),hand=(-x*.05,1,.22),curl=2,close=True)
+    return p.out(),[('cushion',)]
 def sleep(u=0):
     # 仰睡：頭在畫面左邊、臉朝上；u 是呼吸的相位
     br=np.sin(u); p=Pose((0,0,1.0),R=rot(X,-90)); p.spine(5-1.6*br); p.head(20+1.6*br)

@@ -6,7 +6,7 @@ from cloth import WEAR
 CUT=-3.05   # 短褲褲口（膝上）
 SPORT=('strength','aerobic')
 N=800
-CAM.update({'q3':((-40,7,46),(0,.9,0),20.5),'warr':((0,6,60),(0,.9,0),20.5),'bed2':((-60,17,.55),(0,1.0,.55),22.5)})
+CAM.update({'q3':((-40,7,46),(0,.9,0),20.5),'warr':((0,6,60),(0,.9,0),20.5),'q3s':((-53,9,28),(0,1.35,0),22),'sit':((-57,9,20),(0,-3.1,.6),13.6),'sideB':((-60,12,10),(0,2.2,.1),23),'bed2':((-60,17,.55),(0,1.0,.55),22.5)})
 SEG=('upperarm','lowerarm','wrist','finger','metacarpal')
 def frame(cam):
     pos,look,size=CAM[cam]; pos,look=np.array(pos,float),np.array(look,float); f=norm(look-pos); r=norm(np.cross(f,[0,1,0])); return look,size,f,r,np.cross(r,f)
@@ -15,7 +15,7 @@ def attr(o,name,vals):
 def use(M,name,only=None):
     for n,m in M.items():
         nt=m.node_tree; e=nt.nodes.get('E') or nt.nodes.new('ShaderNodeEmission'); e.name='E'; v=nt.nodes.get('V') or nt.nodes.new('ShaderNodeVertexColor'); v.name='V'; v.layer_name=name
-        nt.links.new(v.outputs[0],e.inputs[0]); nt.links.new(e.outputs[0],nt.nodes['Material Output'].inputs[0])
+        [nt.links.remove(l) for l in list(e.inputs[1].links)]; e.inputs[1].default_value=1; nt.links.new(v.outputs[0],e.inputs[0]); nt.links.new(e.outputs[0],nt.nodes['Material Output'].inputs[0])
 def shoetex(m):
     """鞋子的明暗花紋放進 id 圖的藍色通道"""
     nt=m.node_tree; e=nt.nodes['E']; [nt.links.remove(l) for l in list(e.inputs[0].links)]; e.inputs[0].default_value=(0,0,1,1)
@@ -24,8 +24,8 @@ def shoot16(p):
     s=bpy.context.scene; s.render.image_settings.color_depth='16'; shoot(p); s.render.image_settings.color_depth='8'
     x=cv2.imread(p,cv2.IMREAD_UNCHANGED).astype(np.float32)/65535; return x[...,[2,1,0,3]]
 def passes(pose,cam,n,samples,tmp,mode):
-    S,eq=pose.result; look,size,f,r,u=frame(cam); bare=cam in('q3','warr','bed2')
-    s=reset(n,n,samples); M={k:mat(k,c) for k,c in [('skin',(.8,)*3),('cloth',(.8,)*3),('shoes',(.8,)*3),('eq',(.6,)*3),('acc',(.8,)*3)]}
+    S,eq=pose.result; look,size,f,r,u=frame(cam); bare=cam in('sit','bed2')
+    s=reset(n,n,samples); M={k:mat(k,c) for k,c in [('skin',(.8,)*3),('cloth',(.8,)*3),('shoes',(.8,)*3),('eq',(.6,)*3),('acc',(.8,)*3),('met',(.8,)*3)]}
     hb=b.W[:,[i for k,i in b.idx.items() if k=='head' or k.startswith(('jaw','eye','orbic','oculi','levator','temporal','oris','risorius','special','tongue'))]].sum(1)
     armw=b.W[:,[i for k,i in b.idx.items() if k.startswith(SEG)]].sum(1)
     # 貼圖座標：站立時的位置，從同一個方向看過去
@@ -44,7 +44,7 @@ def passes(pose,cam,n,samples,tmp,mode):
         a=armw if k=='skin' else b.meshes[k][2][:,[i for q,i in b.idx.items() if q.startswith(SEG)]].sum(1)
         attr(o,'map',np.c_[rest@ax/24+.5,rest[:,1]/24+.5,((S[k]-look)@f)/40+.5]); attr(o,'id',np.c_[{'skin':(1,0),'cloth':(0,1),'shoes':(0,0)}[k][0]*np.ones(len(a)),{'skin':0,'cloth':1,'shoes':0}[k]*np.ones(len(a)),a])
     camera(*CAM[cam]); from equip import equip
-    for e in eq: equip(e,M['eq'],S,M['acc'])
+    for e in eq: equip(e,M['eq'],S,M['acc'],M['met'])
     for o in bpy.data.objects:
         if o.type=='MESH' and 'map' not in o.data.color_attributes:
             V=np.array([o.matrix_world@v.co for v in o.data.vertices]); V=np.stack([V[:,0],V[:,2],-V[:,1]],1)*10
@@ -56,7 +56,7 @@ def passes(pose,cam,n,samples,tmp,mode):
     s.cycles.samples=8; s.cycles.pixel_filter_type='BLACKMAN_HARRIS'; s.cycles.filter_width=1.5; emis_flat(M); e=rd_(tmp+'c.png')
     P,R=pose.P,pose.lastR; q=P['head']-look; up=R['head']@np.array([0,1.,0])
     head=(n/2+q@r/size*n,n/2-q@u/size*n,np.degrees(np.arctan2(up@r,up@u)),q@f/40+.5,n/size)
-    return dict(side=np.array(cam in('side','sideR'),float),a=a,id=c,map=m,kind=e,head=np.array(head))
+    return dict(side=np.array(cam in('side','sideR','sideB'),float),a=a,id=c,map=m,kind=e,head=np.array(head))
 def emis_flat(M):
     for n,m in M.items():
         nt=m.node_tree; e=nt.nodes['E']; [nt.links.remove(l) for l in list(e.inputs[1].links)]; e.inputs[1].default_value=1; [nt.links.remove(l) for l in list(e.inputs[0].links)]; e.inputs[0].default_value=(*{'shoes':(1,0,0),'eq':(0,1,0),'acc':(0,0,1)}.get(n,(0,0,0)),1)
@@ -67,6 +67,7 @@ def art(k):
     if not _K: _K.update(shirt=A_('shirt.png')[...,:3],pants=A_('pants.png')[...,:3],head=A_('head.png'),head_sleep=A_('head_sleep.png'))
     return _K[k]
 EQC={'strength':(('#5a5350','#141110'),('#e8b060','#8a5116')),'aerobic':(('#3f7f95','#07293a'),('#ffa57c','#c0532e')),'mind':(('#7fa58a','#24443a'),('#dcc79a','#94784a')),'sleep':(('#5b78b8','#142552'),('#c3d0ee','#5a72b0'))}
+GEAR={'bike':(('#59646a','#0e1417'),('#ffb052','#c8701a'),('#eef2f3','#5f6d74')),'ubound':(('#46565e','#0c161b'),('#ff7a4d','#b8401c'),('#eef2f3','#66757c')),'strong':(('#3f7f95','#07293a'),('#ffa57c','#c0532e'),('#eef2f3','#66757c'))}
 TRIM={'strength':'#e0963f','aerobic':'#ff7f50','mind':'#f3ead0','sleep':'#f3d58f'}
 SHOE={'strength':((0,'#e29a45'),(.3,'#c17a30'),(.5,'#4a413d'),(1,'#2a2523')),'aerobic':((0,'#e2562f'),(.2,'#ff8157'),(.27,'#eef5f4'),(1,'#ffffff'))}
 _W={}
@@ -79,7 +80,7 @@ def tint(c,mode):
     return c
 CAL=dict(base=20,k=1.0,ear=(486,168))
 def cam_side(d): return float(d.get('side',0))
-def compose(d,mode,sleep=False,cal=CAL):
+def compose(d,mode,sleep=False,cal=CAL,gear=None):
     a,c,m,e=[d[k].astype('f4') for k in ('a','id','map','kind')]; h,w=a.shape[:2]; H=lambda q:hexc(q)/255
     sh=np.clip(a[...,:3].mean(-1)/np.maximum(a[...,3],.02),0,1)[...,None]; s=np.clip((sh-.40)/.52,0,1); s2=np.clip((sh-.50)/.46,0,1)
     A=np.maximum(c[...,3:],1e-3); skin,cloth=c[...,:1]/A,c[...,1:2]/A; A2=np.maximum(e[...,3:],1e-3); shoe,eq,acc=[e[...,i:i+1]/A2 for i in range(3)]
@@ -99,11 +100,11 @@ def compose(d,mode,sleep=False,cal=CAL):
     cl=t*(.66+.52*s)
     sk=H('#33586a')*(1-s2)+H('#c6d2d0')*s2; rng=np.random.default_rng(3); g=cv2.GaussianBlur(rng.normal(size=(h,w)).astype('f'),(0,0),1.1)[...,None]; g2=cv2.GaussianBlur(rng.normal(size=(h,w)).astype('f'),(0,0),4)[...,None]
     sk=sk*(1+g*.10+g2*.35)
-    l=cv2.GaussianBlur(c[...,2]*shoe[...,0],(0,0),1.1)/np.maximum(cv2.GaussianBlur((A*shoe)[...,0],(0,0),1.1),.02); l=np.where(Y>-7.15,.97 if mode=='aerobic' else .55,l); st=SHOE.get(mode,SHOE['aerobic']); so=np.dstack([np.interp(l,[q[0] for q in st],[H(q[1])[k] for q in st]) for k in range(3)])*(.80+.28*s)
-    q=EQC[mode]; two=lambda p:H(p[1])*(1-s)+H(p[0])*s
-    tot=np.maximum(skin+cloth+shoe+eq+acc,.3); body=tint(np.clip(skin*sk/tot,0,1),mode)+np.clip((cloth*cl+shoe*so)/tot,0,1)+np.clip((eq*two(q[0])+acc*two(q[1]))/tot,0,1)
+    l=cv2.GaussianBlur(c[...,2]*shoe[...,0],(0,0),.8)/np.maximum(cv2.GaussianBlur((A*shoe)[...,0],(0,0),.8),.02); l=np.where(Y>-7.15,.97 if mode=='aerobic' else .55,l); st=SHOE.get(mode,SHOE['aerobic']); so=np.dstack([np.interp(l,[q[0] for q in st],[H(q[1])[k] for q in st]) for k in range(3)])*(.80+.28*s)
+    met=np.clip(1-(skin+cloth+shoe+eq+acc),0,1)*(a[...,3:]>.5); q=GEAR.get(gear) or EQC[mode]+(('#eef2f3','#66757c'),); two=lambda p:H(p[1])*(1-s)+H(p[0])*s
+    tot=np.maximum(skin+cloth+shoe+eq+acc+met,.3); body=tint(np.clip(skin*sk/tot,0,1),mode)+np.clip((cloth*cl+shoe*so)/tot,0,1)+np.clip((eq*two(q[0])+acc*two(q[1])+met*two(q[2]))/tot,0,1)
     # 材質交界與輪廓壓一條深線，接近原圖的筆觸
-    lab=np.dstack([skin,cloth,shoe,eq+acc]); dep=np.where(m[...,3]>.5,m[...,2]*40,99).astype('f')
+    lab=np.dstack([skin,cloth,shoe,eq,acc,met]); dep=np.where(m[...,3]>.5,m[...,2]*40,99).astype('f')
     ed=np.maximum((cv2.dilate(lab,np.ones((3,3)))-cv2.erode(lab,np.ones((3,3)))).max(-1),np.clip((dep-cv2.erode(dep,np.ones((3,3)))-.35)*2,0,1)*(dep<50))
     nk=(Y>5.0)&(skin[...,0]>.5)&(c[...,2]/A[...,0]<.3); body=np.where(nk[...,None],body*.62,body)
     ed=cv2.GaussianBlur(ed.astype('f'),(0,0),.6)[...,None]; body=body*(1-.42*np.clip(ed,0,1)); al=a[...,3:]
@@ -132,5 +133,5 @@ def posed(f,u): r=f(u); p=LAST['p']; p.result=r; return p
 if __name__=='__main__':
     J=eval('['+sys.argv[1]+']'); ims=[]
     for i,(f,u,cam,mode) in enumerate(J):
-        d=passes(posed(f,u),cam,N,8,f'/tmp/p{os.getpid()}',mode); np.savez(f'/tmp/P_{f.__name__}.npz',**d); im=compose(d,mode,f.__name__=='sleep'); q=Image.new('RGB',im.size,(13,22,56) if mode=='sleep' else (234,244,244)); q.paste(im,(0,0),im); ims.append(q)
+        d=passes(posed(f,u),cam,N,8,f'/tmp/p{os.getpid()}',mode); np.savez(f'/tmp/P_{f.__name__}.npz',**d); im=compose(d,mode,f.__name__ in('sleep','sit'),gear=f.__name__); q=Image.new('RGB',im.size,(13,22,56) if mode=='sleep' else (234,244,244)); q.paste(im,(0,0),im); ims.append(q)
     W=Image.new('RGB',(N*len(ims),N)); [W.paste(q,(i*N,0)) for i,q in enumerate(ims)]; W.save(sys.argv[2])

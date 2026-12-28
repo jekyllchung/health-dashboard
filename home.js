@@ -4,7 +4,7 @@ const NS = "http://www.w3.org/2000/svg";
 const num = (v, d = 0) => v == null ? "–" : v.toLocaleString("zh-TW", {minimumFractionDigits: d, maximumFractionDigits: d});
 const signed = (v, d) => (v > 0 ? "+" : v < 0 ? "−" : "") + num(Math.abs(v), d);
 const still = matchMedia("(prefers-reduced-motion: reduce)");
-const TOUR_MS = 11000;
+const TOUR_MS = 11000, CLIP_MS = 4200;  // 每個面向至少停留多久；動作多的面向，每個動作至少播多久
 
 // loop 會首尾相接；其餘的動作來回播放，hold 是兩端停留的毫秒數
 const CLIPS = {
@@ -12,16 +12,15 @@ const CLIPS = {
   deadlift: {ms: 1250, hold: [550, 700], alt: "穿無袖上衣和運動鞋做硬舉的人，衣服上是夕陽下的山"},
   step: {name: "踏板", ms: 620, hold: [90, 180], alt: "穿運動服和運動鞋踩上踏板並抬膝的人"},
   bike: {name: "飛輪", ms: 1000, loop: true, alt: "騎飛輪的人"},
-  ubound: {name: "Ubound", ms: 1300, loop: true, alt: "在彈跳床上抬膝的人"},
-  strong: {name: "Strong Nation", ms: 330, hold: [420, 200], alt: "出拳的人"},
-  tree: {name: "樹式", ms: 1500, hold: [350, 3600], alt: "穿蓮花圖案瑜珈服、光腳做樹式的人"},
-  warrior: {name: "戰士式", ms: 1500, hold: [350, 3600], alt: "穿蓮花圖案瑜珈服、光腳做戰士二式的人"},
+  ubound: {name: "Ubound", ms: 1050, loop: true, alt: "在彈跳床上雙手叉腰、屈膝騰空跳起的人"},
+  strong: {name: "Strong Nation", ms: 3400, loop: true, alt: "做波比跳的人"},
+  sit: {ms: 2600, hold: [500, 500], alt: "穿蓮花圖案瑜珈服、光腳盤腿合掌靜坐的人"},
 };
 const MODES = {
   sleep: {name: "睡眠", clips: ["sleep"], unit: "小時／晚", digits: 1, target: 7, value: x => x.sleep?.hours, trend: "每晚睡眠，單位為小時"},
   strength: {name: "阻力運動", clips: ["deadlift"], unit: "次／週", digits: 1, target: 2, value: x => x.strength.times, trend: "每週槓鈴次數"},
   aerobic: {name: "有氧運動", clips: ["step", "bike", "ubound", "strong"], unit: "分／週", digits: 0, target: 150, value: x => x.aerobic.minutes, trend: "每週有氧時間，單位為分鐘"},
-  mind: {name: "身心運動", clips: ["tree", "warrior"], unit: "分／週", digits: 0, value: x => x.mind.minutes, trend: "每週瑜珈與伸展時間，單位為分鐘"},
+  mind: {name: "身心運動", clips: ["sit"], unit: "分／週", digits: 0, value: x => x.mind.minutes, trend: "每週瑜珈與伸展時間，單位為分鐘"},
 };
 // before：和哪一期比較；bars：趨勢圖最多畫幾期
 const UNITS = {
@@ -63,7 +62,7 @@ function load(name) {
   const n = tracks[name].head.length;
   const list = Array.from({length: n}, (_, i) => {
     const image = new Image();
-    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp?v=6`;
+    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp?v=7`;
     return image;
   });
   return frames[name] = list;
@@ -99,9 +98,8 @@ function tagsFor(name) {
     step: [["heart", [18, 24], ...heart], ["thighL", [84, 46], ...steps]],
     bike: [["heart", [18, 24], ...heart], ["thigh", [15, 62], count("bike"), "飛輪"]],
     ubound: [["heart", [18, 26], ...heart], ["thighL", [84, 40], ...steps]],
-    strong: [["heart", [16, 26], ...heart], ["thighL", [84, 64], ...steps]],
-    tree: [["heart", [17, 40], ...calm], ["thighL", [84, 44], ...often]],
-    warrior: [["head", [22, 18], ...calm], ["thighL", [84, 22], ...often]],
+    strong: [["thighL", [15, 36], ...steps], ["heart", [86, 28], ...heart]],
+    sit: [["heart", [16, 34], ...calm], ["thighL", [84, 44], ...often]],
   }[name];
 }
 
@@ -137,10 +135,11 @@ function draw(time) {
       t.line.setAttribute("d", `M${x},${y}L${x + (t.x - x) * .45},${t.y}L${t.x},${t.y}`);
     }
   }
-  if (touring && !document.hidden && time - tourStart > TOUR_MS) setMode(ids[(ids.indexOf(mode) + 1) % ids.length], time);
+  const stay = Math.max(TOUR_MS, MODES[mode].clips.length * CLIP_MS);
+  if (touring && !document.hidden && time - tourStart > stay) setMode(ids[(ids.indexOf(mode) + 1) % ids.length], time);
   if (!still.matches) {
     // 沒有手動選動作時，同一類的動作輪流出現
-    const list = MODES[mode].clips, turn = Math.floor((time - tourStart) / (TOUR_MS / list.length)) % list.length;
+    const list = MODES[mode].clips, turn = Math.floor((time - tourStart) / (stay / list.length)) % list.length;
     if (touring && list[turn] !== clip) setClip(list[turn]);
   }
   if (!still.matches || shown < 0) requestAnimationFrame(draw);

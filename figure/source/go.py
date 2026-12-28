@@ -4,10 +4,9 @@ from person import *
 CLIPS={'deadlift':('strength','side',[(deadlift,ease(i/13)) for i in range(14)]),
 'step':('aerobic','sideR',[(step,i/8) for i in range(9)]),
 'bike':('aerobic','sideR',[(bike,2*np.pi*i/12) for i in range(12)]),
-'ubound':('aerobic','sideR',[(ubound,2*np.pi*i/14) for i in range(14)]),
-'strong':('aerobic','sideR',[(strong,i/7) for i in range(8)]),
-'tree':('mind','q3',[(tree,i/9) for i in range(10)]),
-'warrior':('mind','warr',[(warrior,i/7) for i in range(8)]),
+'ubound':('aerobic','q3s',[(ubound,2*np.pi*i/14) for i in range(14)]),
+'strong':('aerobic','sideB',[(strong,i/30) for i in range(30)]),
+'sit':('mind','sit',[(sit,-np.pi/2+np.pi*i/5) for i in range(6)]),
 'sleep':('sleep','bed2',[(sleep,-np.pi/2+np.pi*i/4) for i in range(5)])}
 def tracks():
     T={}
@@ -29,5 +28,5 @@ if __name__=='__main__':
     else:
         os.makedirs('new',exist_ok=True); only=sys.argv[2].split(',') if len(sys.argv)>2 else CLIPS
         for n in only:
-            for i in range(len(CLIPS[n][2])): compose(dict(np.load(f'data2/{n}/{i:02d}.npz')),CLIPS[n][0],n=='sleep').save(f'new/{n}-{i:02d}.webp',quality=86,alpha_quality=94,method=5)
+            for i in range(len(CLIPS[n][2])): compose(dict(np.load(f'data2/{n}/{i:02d}.npz')),CLIPS[n][0],n in('sleep','sit'),gear=n).save(f'new/{n}-{i:02d}.webp',quality=86,alpha_quality=94,method=5)
         json.dump(tracks(),open('new/tracks.json','w'),separators=(',',':'))

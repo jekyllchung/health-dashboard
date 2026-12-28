@@ -97,6 +97,12 @@ class Body:
         for n,(V,F,W,uv) in s.meshes.items():
             M=np.tensordot(W,A,1); out[n]=np.einsum('nij,nj->ni',M,np.c_[V,np.ones(len(V))])
         return out
+    def close(s,rules,side,k=.85):
+        """四指併攏"""
+        rules=dict(rules); d=lambda f:norm(s.bones[f'finger{f}-1.{side}'][2]-s.bones[f'finger{f}-1.{side}'][1])
+        for f in (2,4,5):
+            ax=np.cross(d(f),d(3)); a=np.degrees(np.arcsin(np.clip(np.linalg.norm(ax),0,1))); n=f'finger{f}-1.{side}'; rules[n]=[('loc',ax,a*k)]+rules.get(n,[])
+        return rules
     def curl(s,rules,side,deg,thumb=30):
         rules=dict(rules)
         for f in range(2,6):
