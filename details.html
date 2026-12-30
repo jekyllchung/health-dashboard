@@ -91,8 +91,8 @@ th{font-weight:600}
 </section>
 <h2>心率</h2>
 <section class="grid">
-<article class="card wide"><h3>最低、安靜、平均、最高心率</h3><p class="sub">單位為每分鐘下數。最低和最高是這段期間量到的極值，安靜和平均是每天數值的平均</p><div class="plot" id="heart"></div><div class="key" id="heartKey"></div><p class="sub" id="heartNote">直線標示 2026 年 1 月下旬：從那時起，手環量到的平均心率整體變低，可能是量測方式改變，前後的平均心率不宜直接比較。</p></article>
-<article class="card wide"><h3>安靜心率</h3><p class="sub">單獨放大來看，縱軸不從 0 開始</p><div class="plot" id="rhr"></div></article>
+<article class="card wide"><h3>最低、安靜、平均、最高心率</h3><p class="sub">單位為每分鐘下數。最低和最高是這段期間量到的極值，安靜和平均是每天數值的平均</p><div class="plot" id="heart"></div><div class="key" id="heartKey"></div><p class="sub" id="heartNote">直線標示 2026 年 1 月下旬：從那時起，手環量到的平均心率少了約 13 下，安靜心率也少了約 4 下，可能是計算方式改變，前後不宜直接比較。</p></article>
+<article class="card wide"><h3>安靜心率</h3><p class="sub">單獨放大來看，縱軸不從 0 開始。2026 年 1 月下旬的落差，大半可能來自計算方式改變</p><div class="plot" id="rhr"></div></article>
 </section>
 <h2>睡眠</h2>
 <section class="grid">
@@ -107,6 +107,7 @@ th{font-weight:600}
 <li>數據來自小米手環，只公開每週與每月的統計，配戴不到 4 天的週或月不顯示。</li>
 <li>運動時數、次數和中高強度分鐘數都換算成每週平均，所以天數不同的月份可以互相比較。</li>
 <li>兩支手環同時記錄的運動或睡眠只算一次，不到 5 分鐘的運動不計。</li>
+<li>從睡眠心率判斷，2025 年 4 到 10 月的睡眠大多是另一支手環的紀錄，所以整段不採用；其他月份混到的晚上也已排除。</li>
 <li>室內運動超過 3 小時視為忘了按停止，時間改用同類運動的中位數。</li>
 <li>手環從 2026 年 1 月下旬才開始分辨快速動眼期，之前都算在淺睡裡。深睡比例也在同一時間明顯變高，可能是分析方式改變，所以前後的睡眠階段和睡眠分數不宜直接比較。</li>
 <li>心率區間由手環劃分。游泳沒有心率紀錄。</li>

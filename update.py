@@ -20,6 +20,9 @@ MIN_COUNT = 3               # 不到 3 次的運動項目合併成「其他」
 MIN_SESSION = 5 * 60        # 不到 5 分鐘的運動視為誤觸
 MAX_INDOOR = 3 * 3600       # 室內運動超過 3 小時視為忘了按停止
 SLEEP_GOAL = 7 * 60
+OTHER_BAND = 15             # 睡眠平均心率比全天最低高出這麼多，視為另一支手環的紀錄
+MIN_OWN = 0.6               # 一個月裡自己的晚上不到這個比例，整個月的睡眠都不採用
+MIN_COVER = 0.5             # 有睡眠紀錄的晚上不到配戴天數的一半，就不算這段期間的睡眠
 
 CATEGORIES = {
     "step": {"step_training", "stepper"},
@@ -91,6 +94,28 @@ def summarise_night(value):
         "light": total("sleep_light_duration", main),
         "rem": total("sleep_rem_duration", main),
     }
+
+
+def own_nights(daily):
+    """只留下自己手環的睡眠。
+
+    帳號裡有兩支手環，匯出檔的每晚睡眠只留一支，2025 年 4 到 10 月多半不是平常戴的那支。
+    睡著時的平均心率通常比全天最低高 3 到 11 下，另一支的紀錄會高出 15 下以上，兩群分得很開。
+    """
+    kept, seen = {}, defaultdict(list)
+    for day, value in daily["sleep"].items():
+        main = max(value["segment_details"], key=lambda s: s["duration"], default=None)
+        lowest = daily["heart_rate"].get(day, {}).get("min_hr")
+        own = not (main and lowest and main.get("avg_hr")
+                   and main["avg_hr"] - lowest >= OTHER_BAND)
+        seen[day.replace(day=1)].append(own)
+        if own:
+            kept[day] = summarise_night(value)
+    mixed = {m for m, flags in seen.items() if sum(flags) < MIN_OWN * len(flags)}
+    print(f"睡眠 {len(daily['sleep'])} 晚，採用 "
+          f"{sum(d.replace(day=1) not in mixed for d in kept)} 晚，"
+          f"整月不採用：{', '.join(f'{m:%Y-%m}' for m in sorted(mixed)) or '無'}")
+    return {d: n for d, n in kept.items() if d.replace(day=1) not in mixed}
 
 
 def load_workouts(root):
@@ -195,7 +220,7 @@ def summarise(label, first, days, daily, nights, workouts):
         "nights": len(main), "night": None, "nap": None, "goal": None,
         "deep": None, "light": None, "rem": None, "score": None,
     }
-    if len(main) >= MIN_DAYS:
+    if len(main) >= max(MIN_DAYS, MIN_COVER * len(worn)):
         row["night"] = mean(n["night"] for n in main)
         row["nap"] = mean(n["nap"] for n in slept)
         row["goal"] = round(100 * sum(n["night"] >= SLEEP_GOAL for n in main) / len(main))
@@ -242,7 +267,8 @@ def overview(first, last, daily, nights, workouts):
         }
     main = [n for d, n in nights.items() if first <= d <= last and n["night"] > 0]
     staged = [n for n in main if n["rem"] > 0]
-    out["sleep"] = None if len(main) < MIN_DAYS else {
+    worn = sum(first <= d <= last for d in daily["steps"])
+    out["sleep"] = None if len(main) < max(MIN_DAYS, MIN_COVER * worn) else {
         "hours": mean((n["night"] / 60 for n in main), 2),
         "goal": round(100 * sum(n["night"] >= SLEEP_GOAL for n in main) / len(main)),
         "stages": [round(100 * sum(n[s] for n in staged)
@@ -305,7 +331,7 @@ def build_home(last, daily, nights, workouts):
     return {
         "periods": build_periods(last, daily, nights, workouts),
         "inbody": body,
-        "between": [b and {"sleep": b["sleep"]["hours"], "strength": b["strength"]["times"],
+        "between": [b and {"sleep": b["sleep"] and b["sleep"]["hours"], "strength": b["strength"]["times"],
                            "aerobic": b["aerobic"]["minutes"], "mind": b["mind"]["minutes"]}
                     for b in between],
     }
@@ -315,7 +341,7 @@ def build(root):
     daily = load_daily(root)
     # 匯出當天通常還沒過完，不列入
     last = max(daily["steps"]) - timedelta(days=1)
-    nights = {d: summarise_night(v) for d, v in daily["sleep"].items()}
+    nights = own_nights(daily)
     workouts = load_workouts(root)
     weeks, months = defaultdict(list), defaultdict(list)
     day = START
