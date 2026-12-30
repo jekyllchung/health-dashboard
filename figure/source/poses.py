@@ -66,11 +66,11 @@ def bike(ph):
     for q,x in (('L',1),('R',-1)): p.arm(q,(x*1.35,1.45,4.05),(x*.7,-1,-.2),hand=(-x*.1,-.35,1),curl=52)
     return p.out(),[('bike',ph,bb,r)]
 def ubound(ph):
-    """頭的位置固定、上身前傾；騰空時收腿、臀部往後上方壓縮，落下時雙腳把床面往下踩"""
+    """頭只跟著跳躍小幅上下、上身前傾；騰空時收腿、臀部往後上方壓縮，落下時雙腳把床面往下踩"""
     t=(ph/(2*np.pi))%1; M=FLOOR+1.5; c=.40
-    if t<c: k=0; dip=-.75*np.sin(np.pi*t/c)
-    else: v=(t-c)/(1-c); k=ease(min(1,1.12*4*v*(1-v))); dip=0
-    HEAD=np.array([0,6.05,2.75])        # 頭在整個循環裡都在同一點
+    if t<c: k=0; air=0; dip=-.75*np.sin(np.pi*t/c)
+    else: v=(t-c)/(1-c); air=4*v*(1-v); k=ease(min(1,1.12*air)); dip=0
+    HEAD=np.array([0,5.95+1.15*air+.35*dip,2.75])        # 騰空時略升、踩下時略降，幅度比腳小很多
     lean=lerp(24,43,k); hip=np.array([0,M+7.2,-.6])
     for _ in range(3):
         p=Pose(hip,float(lean)); p.spine(float(lerp(6,16,k))); p.head(float(lerp(-18,-42,k))); p.out(); hip=hip+(HEAD-p.P['head'])*[0,1,1]

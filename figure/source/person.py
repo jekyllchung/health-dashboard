@@ -78,7 +78,7 @@ def tint(c,mode):
     """同一個人，只讓夜晚偏靛藍、瑜珈偏青綠"""
     if mode=='sleep': M=np.array([[.84,.07,.02],[.05,.84,.05],[.0,.22,1.02]]); return np.clip(c@M.T*1.12+np.array([.02,.02,.06]),0,1)
     return c
-CAL=dict(base=20,k=.87,dn=.22,ear=(486,168))   # k：頭的大小；dn：頭往衣領靠近多少分米（原圖約 8.2 頭身）
+CAL=dict(base=20,k=1.1,dn=.105,ear=(486,168))   # k：頭的大小；dn：頭往衣領靠近多少分米（頭放大時同步調整，維持脖子長度）
 def cam_side(d): return float(d.get('side',0))
 _ci={}
 def collar(pose,cam,n):

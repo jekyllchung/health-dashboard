@@ -12,7 +12,7 @@ const CLIPS = {
   deadlift: {ms: 1250, hold: [550, 700], alt: "穿無袖上衣和運動鞋做硬舉的人，衣服上是夕陽下的山"},
   step: {name: "踏板", ms: 620, hold: [90, 180], alt: "穿運動服和運動鞋踩上踏板並抬膝的人"},
   bike: {name: "飛輪", ms: 1000, loop: true, alt: "騎飛輪的人"},
-  ubound: {name: "Ubound", ms: 900, loop: true, alt: "在彈跳床上前傾上身、收腿騰空的人，頭的位置不動"},
+  ubound: {name: "Ubound", ms: 900, loop: true, alt: "在彈跳床上前傾上身、收腿騰空的人，頭跟著小幅上下"},
   strong: {name: "Strong Nation", ms: 3400, loop: true, alt: "做波比跳的人"},
   sit: {ms: 2600, hold: [500, 500], alt: "穿蓮花圖案瑜珈服、光腳盤腿合掌靜坐的人"},
 };
@@ -62,7 +62,7 @@ function load(name) {
   const n = tracks[name].head.length;
   const list = Array.from({length: n}, (_, i) => {
     const image = new Image();
-    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp?v=10`;
+    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp?v=11`;
     return image;
   });
   return frames[name] = list;
