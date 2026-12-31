@@ -135,6 +135,7 @@ def summarise_night(value):
     total = lambda field, segs: sum(s[field] for s in segs)
     return {
         "night": total("duration", main),
+        "beat": max(main, key=lambda s: s["duration"]).get("avg_hr") if main else None,
         "nap": total("duration", segments) - total("duration", main),
         "deep": total("sleep_deep_duration", main),
         "light": total("sleep_light_duration", main),
@@ -171,7 +172,7 @@ def load_workouts(root, others):
                       "start": v["start_time"], "end": v["end_time"],
                       "seconds": v["duration"], "kcal": v.get("calories") or 0,
                       "hr": v.get("avg_hrm") or 0, "peak": v.get("max_hrm") or 0,
-                      "load": v.get("train_load") or 0,
+                      "vo2": v.get("vo2_max") or 0, "load": v.get("train_load") or 0,
                       "metres": v.get("distance") or 0,
                       "zones": [v.get(f"hrm_{z}_duration") or 0 for z in ZONES]})
 
@@ -393,6 +394,55 @@ def build_home(last, daily, nights, workouts):
     }
 
 
+def build_story(last, daily, nights, workouts):
+    """「數字的意義」頁：把四種指標整理成每月、每季的彙總。"""
+    days = [START + timedelta(days=i) for i in range((last - START).days + 1)]
+    months, quarters = defaultdict(list), defaultdict(list)
+    for d in days:
+        if d.year >= 2025:
+            months[d.strftime("%Y-%m")].append(d)
+            quarters[UNITS["quarter"][2](d)].append(d)
+    rows = []
+    for k, group in months.items():
+        beats = [daily["heart_rate"][d] for d in group if d in daily["heart_rate"]]
+        slept = [nights[d] for d in group if d in nights and nights[d]["beat"]]
+        full = len(slept) >= MIN_COVER * len(beats)
+        rows.append({
+            "k": k, "low": mean((b["min_hr"] for b in beats if b["min_hr"] > 0), 1),
+            "rest": mean((b["avg_rhr"] for b in beats if b["avg_rhr"] > 0), 1),
+            "sleep": mean((n["beat"] for n in slept), 1) if full else None,
+            "deep": round(100 * sum(n["deep"] for n in slept) / sum(n["night"] for n in slept), 1)
+            if full else None})
+    # 同一類課程才能互相比較，所以只取長度像一堂課的踏步
+    steps = []
+    for k, group in quarters.items():
+        span = set(group)
+        done = [w for w in workouts if w["key"] == "step_training" and w["day"] in span
+                and w["peak"] and 1800 <= w["seconds"] <= 5400]
+        steps.append({"k": k, "n": len(done), "peak": statistics.median(w["peak"] for w in done),
+                      "avg": mean((w["hr"] for w in done), 1)})
+    # 分期改變之後的睡眠心率分布：每個心率有幾晚
+    spread = Counter(nights[d]["beat"] for d in days if d >= date(2026, 2, 1)
+                     and d in nights and nights[d]["beat"])
+    done = [w for w in workouts if w["day"].year >= 2025]
+    per_month = Counter(w["day"].strftime("%Y-%m") for w in done)
+    active = {w["day"] for w in done}
+    # 到資料最後一週為止，連續幾週每週至少運動一次
+    active_weeks = {d - timedelta(days=d.weekday()) for d in active}
+    week, streak = last - timedelta(days=last.weekday()), 0
+    while week in active_weeks:
+        week, streak = week - timedelta(days=7), streak + 1
+    return {
+        "through": last.isoformat(), "months": rows, "steps": steps,
+        "vo2": [[w["day"].strftime("%Y-%m"), w["vo2"]] for w in
+                sorted(workouts, key=lambda w: w["start"]) if w["vo2"]],
+        "spread": sorted(spread.items()),
+        "tally": {"weeks": streak, "days": len(active), "span": (last - date(2025, 1, 1)).days + 1,
+                  "hours": round(sum(w["seconds"] for w in done) / 3600)},
+        "sessions": len(done), "fewest": min(per_month.values()),
+    }
+
+
 def build(root):
     daily = load_daily(root)
     # 匯出當天通常還沒過完，不列入
@@ -421,6 +471,9 @@ def build(root):
         since = first_days[-count:][0]
         details[name] = sport_details([w for w in workouts if since <= w["day"] <= last])
 
+    story = Path(__file__).with_name("story.json")
+    story.write_text(json.dumps(build_story(last, daily, nights, workouts), ensure_ascii=False,
+                                separators=(",", ":")) + "\n", encoding="utf-8")
     return {
         "home": build_home(last, daily, nights, workouts),
         "details": details,
