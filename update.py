@@ -22,7 +22,8 @@ MAX_INDOOR = 3 * 3600       # 室內運動超過 3 小時視為忘了按停止
 SLEEP_GOAL = 7 * 60
 OTHER_BAND = 15             # 睡眠平均心率比全天最低高出這麼多，視為另一支手環的紀錄
 MIN_CLASH = 3               # 和主要手環同時記錄運動達這個次數，判定是別人戴的手環
-MIN_OWN = 0.6               # 一個月裡自己的晚上不到這個比例，整個月的睡眠都不採用
+OWN_LIMIT = 62              # 混到另一支手環的月份裡，睡眠平均心率到這個數字的晚上也不採用
+MIN_OWN = 0.5               # 一個月裡自己的晚上不到這個比例，整個月的睡眠都不採用
 MIN_COVER = 0.5             # 有睡眠紀錄的晚上不到配戴天數的一半，就不算這段期間的睡眠
 
 CATEGORIES = {
@@ -71,6 +72,8 @@ def load_daily(root):
         if row["Tag"] == "daily_report":
             day = datetime.fromtimestamp(int(row["Time"]), timezone.utc).date()
             daily[row["Key"]][day] = json.loads(row["Value"])
+    # 有另一支手環睡眠紀錄的月份
+    daily["shared_months"] = {d.replace(day=1) for d in daily["sleep"] if far_above(daily, d)}
     return daily
 
 
@@ -99,10 +102,21 @@ def is_own(daily, day):
     """那一晚的睡眠是不是自己的手環記的。
 
     睡著時的平均心率通常比全天最低高 3 到 11 下，別人手環的紀錄會高出 15 下以上，兩群分得很開。
+    全天最低也來自那支手環時，差距會變小而漏掉，所以同一個月再加上平均心率的上限。
     """
+    beat = night_beat(daily, day)
+    return not (far_above(daily, day)
+                or beat >= OWN_LIMIT and day.replace(day=1) in daily["shared_months"])
+
+
+def night_beat(daily, day):
     main = max(daily["sleep"][day]["segment_details"], key=lambda s: s["duration"], default=None)
+    return main and main.get("avg_hr") or 0
+
+
+def far_above(daily, day):
     lowest = daily["heart_rate"].get(day, {}).get("min_hr")
-    return not (main and lowest and main.get("avg_hr") and main["avg_hr"] - lowest >= OTHER_BAND)
+    return bool(lowest) and night_beat(daily, day) - lowest >= OTHER_BAND
 
 
 def drop_overlaps(segments):
