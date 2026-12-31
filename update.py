@@ -21,6 +21,7 @@ MIN_SESSION = 5 * 60        # 不到 5 分鐘的運動視為誤觸
 MAX_INDOOR = 3 * 3600       # 室內運動超過 3 小時視為忘了按停止
 SLEEP_GOAL = 7 * 60
 OTHER_BAND = 15             # 睡眠平均心率比全天最低高出這麼多，視為另一支手環的紀錄
+MIN_CLASH = 3               # 和主要手環同時記錄運動達這個次數，判定是別人戴的手環
 MIN_OWN = 0.6               # 一個月裡自己的晚上不到這個比例，整個月的睡眠都不採用
 MIN_COVER = 0.5             # 有睡眠紀錄的晚上不到配戴天數的一半，就不算這段期間的睡眠
 
@@ -73,6 +74,37 @@ def load_daily(root):
     return daily
 
 
+def other_bands(root):
+    """帳號裡可能連過別人的手環。一個人不會同時戴兩支運動，所以用同時記錄的次數判斷。"""
+    spans = defaultdict(list)
+    for row in read_latest(root, "hlth_center_sport_record.csv", ("Sid", "Key", "Time")):
+        v = json.loads(row["Value"])
+        spans[row["Sid"]].append((v["start_time"], v["end_time"]))
+    main = max(spans, key=lambda s: len(spans[s]))
+    return {sid for sid, own in spans.items() if sid != main and sum(
+        any(a < d and b > c for c, d in spans[main]) for a, b in own) >= MIN_CLASH}
+
+
+def mixed_days(root, others, daily):
+    """混到別人手環的日子：有那支手環標記的每日紀錄，或當晚的睡眠是那支記的。"""
+    days = {d for d in daily["sleep"] if not is_own(daily, d)}
+    for row in read_latest(root, "hlth_center_aggregated_fitness_data.csv",
+                           ("Sid", "Tag", "Key", "Time")):
+        if row["Tag"] == "daily_report" and row["Sid"] in others:
+            days.add(datetime.fromtimestamp(int(row["Time"]), timezone.utc).date())
+    return days
+
+
+def is_own(daily, day):
+    """那一晚的睡眠是不是自己的手環記的。
+
+    睡著時的平均心率通常比全天最低高 3 到 11 下，別人手環的紀錄會高出 15 下以上，兩群分得很開。
+    """
+    main = max(daily["sleep"][day]["segment_details"], key=lambda s: s["duration"], default=None)
+    lowest = daily["heart_rate"].get(day, {}).get("min_hr")
+    return not (main and lowest and main.get("avg_hr") and main["avg_hr"] - lowest >= OTHER_BAND)
+
+
 def drop_overlaps(segments):
     """兩支手環同時記錄同一段睡眠時，只留較長的那一段。"""
     kept = []
@@ -97,17 +129,10 @@ def summarise_night(value):
 
 
 def own_nights(daily):
-    """只留下自己手環的睡眠。
-
-    帳號裡有兩支手環，匯出檔的每晚睡眠只留一支，2025 年 4 到 10 月多半不是平常戴的那支。
-    睡著時的平均心率通常比全天最低高 3 到 11 下，另一支的紀錄會高出 15 下以上，兩群分得很開。
-    """
+    """只留下自己手環的睡眠。匯出檔的每晚睡眠只留一支，混到別人手環太多的月份整月不採用。"""
     kept, seen = {}, defaultdict(list)
     for day, value in daily["sleep"].items():
-        main = max(value["segment_details"], key=lambda s: s["duration"], default=None)
-        lowest = daily["heart_rate"].get(day, {}).get("min_hr")
-        own = not (main and lowest and main.get("avg_hr")
-                   and main["avg_hr"] - lowest >= OTHER_BAND)
+        own = is_own(daily, day)
         seen[day.replace(day=1)].append(own)
         if own:
             kept[day] = summarise_night(value)
@@ -118,8 +143,10 @@ def own_nights(daily):
     return {d: n for d, n in kept.items() if d.replace(day=1) not in mixed}
 
 
-def load_workouts(root):
+def load_workouts(root, others):
     rows = read_latest(root, "hlth_center_sport_record.csv", ("Sid", "Key", "Time"))
+    total = len(rows)
+    rows = [r for r in rows if r["Sid"] not in others]
     main_device = Counter(r["Sid"] for r in rows).most_common(1)[0][0]
     items = []
     for row in rows:
@@ -129,7 +156,8 @@ def load_workouts(root):
         items.append({"device": row["Sid"], "key": row["Key"], "day": local,
                       "start": v["start_time"], "end": v["end_time"],
                       "seconds": v["duration"], "kcal": v.get("calories") or 0,
-                      "hr": v.get("avg_hrm") or 0, "load": v.get("train_load") or 0,
+                      "hr": v.get("avg_hrm") or 0, "peak": v.get("max_hrm") or 0,
+                      "load": v.get("train_load") or 0,
                       "metres": v.get("distance") or 0,
                       "zones": [v.get(f"hrm_{z}_duration") or 0 for z in ZONES]})
 
@@ -159,7 +187,7 @@ def load_workouts(root):
                 w[field] *= ratio
             w["zones"] = [z * ratio for z in w["zones"]]
             capped += 1
-    print(f"運動 {len(rows)} 筆，去除重複與誤觸後 {len(kept)} 筆，修正時間 {capped} 筆")
+    print(f"運動 {total} 筆，去除別人手環、重複與誤觸後 {len(kept)} 筆，修正時間 {capped} 筆")
     return kept
 
 
@@ -189,22 +217,36 @@ def sport_details(workouts):
     return {k: [round(x) for x in v] for k, v in out.items()}
 
 
-def heart(days, daily):
-    """一段期間的最低、安靜、平均、最高心率；安靜和平均是逐日數值的平均。"""
-    beats = [daily["heart_rate"][d] for d in days if d in daily["heart_rate"]]
+def clean(days, daily):
+    """沒有混到別人手環的日子；不夠多就回傳空的，不拿來算平均。"""
+    good = [d for d in days if d not in daily["mixed"]]
+    return good if len(good) >= max(MIN_DAYS, MIN_COVER * len(days)) else []
+
+
+def heart(days, daily, workouts):
+    """一段期間的最低、安靜、平均、最高心率；安靜和平均是逐日數值的平均。
+
+    混到別人手環的日子，平均不採用，最高改看自己手環的運動紀錄。最低和安靜心率不受影響。
+    """
+    days = [d for d in days if d in daily["heart_rate"]]
+    beats = {d: daily["heart_rate"][d] for d in days}
     if len(beats) < MIN_DAYS:
         return None
-    rest = [b["avg_rhr"] for b in beats if b["avg_rhr"] > 0]
-    return {"min": min(b["min_hr"] for b in beats if b["min_hr"] > 0),
+    rest = [b["avg_rhr"] for b in beats.values() if b["avg_rhr"] > 0]
+    peaks = [b["max_hr"] for d, b in beats.items() if d not in daily["mixed"]]
+    peaks += [min(w["peak"], beats[w["day"]]["max_hr"]) for w in workouts
+              if w["day"] in beats and w["day"] in daily["mixed"] and w["peak"]]
+    return {"min": min(b["min_hr"] for b in beats.values() if b["min_hr"] > 0),
             "rest": mean(rest, 1) if len(rest) >= MIN_DAYS else None,
-            "avg": mean((b["avg_hr"] for b in beats), 1),
-            "max": max(b["max_hr"] for b in beats)}
+            "avg": mean((beats[d]["avg_hr"] for d in clean(days, daily)), 1),
+            "max": max(peaks) if peaks else None}
 
 
 def summarise(label, first, days, daily, nights, workouts):
     worn = [d for d in days if d in daily["steps"]]
     if len(worn) < MIN_DAYS:
         return None
+    good = clean(worn, daily)
     slept = [nights[d] for d in days if d in nights]
     main = [n for n in slept if n["night"] > 0]
     staged = [n for n in main if n["rem"] > 0]
@@ -212,11 +254,11 @@ def summarise(label, first, days, daily, nights, workouts):
     rhr = [x for x in rhr if x > 0]
     row = {
         "k": label, "start": first.isoformat(), "days": len(worn),
-        "steps": mean(daily["steps"][d]["steps"] for d in worn),
+        "steps": mean(daily["steps"][d]["steps"] for d in good),
         "active": round(sum(daily["intensity"].get(d, {}).get("duration", 0)
-                            for d in worn) / len(worn) * 7),
+                            for d in good) / len(good) * 7) if good else None,
         "rhr": mean(rhr, 1) if len(rhr) >= MIN_DAYS else None,
-        "hr": heart(worn, daily),
+        "hr": heart(worn, daily, workouts),
         "nights": len(main), "night": None, "nap": None, "goal": None,
         "deep": None, "light": None, "rem": None, "score": None,
     }
@@ -275,7 +317,7 @@ def overview(first, last, daily, nights, workouts):
                          / sum(n["deep"] + n["rem"] + n["light"] for n in staged))
                    for s in ("deep", "rem", "light")] if len(staged) > len(main) / 2 else None,
     }
-    out["heart"] = heart([first + timedelta(days=i) for i in range((last - first).days + 1)], daily)
+    out["heart"] = heart([first + timedelta(days=i) for i in range((last - first).days + 1)], daily, workouts)
     # 入口頁標籤用到的單項運動：[次數, 分鐘]
     out["sports"] = {}
     for name, keys in HOME_SPORTS.items():
@@ -342,7 +384,10 @@ def build(root):
     # 匯出當天通常還沒過完，不列入
     last = max(daily["steps"]) - timedelta(days=1)
     nights = own_nights(daily)
-    workouts = load_workouts(root)
+    others = other_bands(root)
+    daily["mixed"] = mixed_days(root, others, daily)
+    print(f"混到別人手環的日子：{len(daily['mixed'])} 天")
+    workouts = load_workouts(root, others)
     weeks, months = defaultdict(list), defaultdict(list)
     day = START
     while day <= last:

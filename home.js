@@ -62,7 +62,7 @@ function load(name) {
   const n = tracks[name].head.length;
   const list = Array.from({length: n}, (_, i) => {
     const image = new Image();
-    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp?v=12`;
+    image.src = `figure/${name}-${String(i).padStart(2, "0")}.webp?v=13`;
     return image;
   });
   return frames[name] = list;
@@ -214,10 +214,10 @@ function heartRange() {
   if (!h) return;
   const item = (k, v, d, cls) => el("div", {class: cls}, el("dt", {}, k), el("dd", {}, num(v, d)));
   const at = (v, cls) => el("i", {class: cls, style: `left:${X(v)}%`});
-  const span = el("div", {class: "span", "aria-hidden": "true"}, el("b", {style: `left:${X(h.min)}%;width:${X(h.max) - X(h.min)}%`}), ...(h.rest ? [at(h.rest, "rest")] : []), at(h.avg, "avg"));
+  const span = el("div", {class: "span", "aria-hidden": "true"}, el("b", {style: `left:${X(h.min)}%;width:${X(h.max) - X(h.min)}%`}), ...(h.rest ? [at(h.rest, "rest")] : []), ...(h.avg ? [at(h.avg, "avg")] : []));
   $("heart").replaceChildren(el("h2", {}, "心率", el("small", {}, "下／分")),
     el("dl", {}, item("最低", h.min, 0, "end"), item("安靜", h.rest, 0, "rest"), item("平均", h.avg, 0, "avg"), item("最高", h.max, 0, "end")), span,
-    ...(now().start < NEW_SENSING ? [el("p", {}, "2026 年 1 月下旬以前，手環量到的平均心率整體偏高，不宜和之後直接比較。")] : []));
+    ...(!h.avg ? [el("p", {}, "這段期間混到別支手環的紀錄，所以不算平均心率。")] : now().start < NEW_SENSING ? [el("p", {}, "2026 年 1 月下旬以前，手環量到的平均心率整體偏高，不宜和之後直接比較。")] : []));
 }
 
 function setMode(id, time = performance.now()) {
