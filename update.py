@@ -437,7 +437,7 @@ def build_story(last, daily, nights, workouts):
         "vo2": [[w["day"].strftime("%Y-%m"), w["vo2"]] for w in
                 sorted(workouts, key=lambda w: w["start"]) if w["vo2"]],
         "spread": sorted(spread.items()),
-        "tally": {"weeks": streak, "days": len(active), "span": (last - date(2025, 1, 1)).days + 1,
+        "tally": {"weeks": streak, "days": len(active), "off": sum(last - timedelta(days=i) not in active for i in range(365)),
                   "hours": round(sum(w["seconds"] for w in done) / 3600)},
         "sessions": len(done), "fewest": min(per_month.values()),
     }

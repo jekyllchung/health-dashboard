@@ -142,7 +142,7 @@ Promise.all(["story.json", "inbody.json"].map(load)).then(([d, inbody]) => {
   $("tripText").textContent = `我的安靜心率看起來從 ${num(avg("rest", "2025-01", "2025-03"))} 下降到 ${num(avg("rest", last3, end))} 下，但其中約 4 下，是 2026 年 1 月下旬一週之內突然掉的。那時我開啟了手環的進階監測，量得比以前密集，所以這 4 下不能算成進步。每日最低心率比較平順：2025 年從 ${num(avg("low", "2025-01", "2025-03"))} 降到 ${num(avg("low", "2025-10", "2025-12"))}，那之後又從 ${num(avg("low", "2026-02", "2026-04"))} 降到 ${num(avg("low", last3, end))}。`;
   const t = d.tally;
   $("tallyTitle").textContent = `連續運動${M.length >= 24 ? ["兩", "三", "四", "五"][Math.floor(M.length / 12) - 2] + "年" : ` ${M.length} 個月`}`;
-  for (const [value, unit, text] of [[d.sessions, "次", "2025 年 1 月起的次數"], [t.weeks, "週", "沒有一週中斷"], [t.days, "天", `平均 10 天有 ${num(10 * t.days / t.span)} 天在運動`], [t.hours, "小時", "全部的運動時間"]]) {
+  for (const [value, unit, text] of [[d.sessions, "次", "2025 年 1 月起的次數"], [t.weeks, "週", "沒有一週中斷"], [t.days, "天", `有運動，最近一年只休息 ${t.off} 天`], [t.hours, "小時", "全部的運動時間"]]) {
     const box = document.createElement("div"), dt = document.createElement("dt"), dd = document.createElement("dd"), b = document.createElement("b");
     dt.textContent = text; b.textContent = value; dd.append(b, unit); box.append(dt, dd); $("tally").append(box);
   }
