@@ -149,6 +149,7 @@ Promise.all(["story.json", "inbody.json"].map(load)).then(([d, inbody]) => {
   $("endText").textContent = `這 ${M.length} 個月裡，運動最少的一個月也有 ${d.fewest} 次。數字會起伏，量法會改，但運動這件事沒有停過。`;
   cradle();
   draw();
+  $(location.hash.slice(1))?.scrollIntoView();   // 圖表畫好之後版面才定下來
   document.querySelector(".map img").addEventListener("load", leads);
   let w = innerWidth;
   addEventListener("resize", () => { if (innerWidth !== w) { w = innerWidth; draw(); } });

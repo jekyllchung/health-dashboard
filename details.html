@@ -17,7 +17,10 @@ h1{font-size:28px;line-height:1.3;margin:0 0 4px}
 h2{font-size:20px;margin:36px 0 12px}
 h3{font-size:16px;margin:0}
 p{margin:0}
-.back{color:var(--ink2);font-size:14px}
+.pages{display:flex;gap:8px;margin-bottom:18px}
+.pages a{color:var(--ink);text-decoration:none;padding:7px 14px;border-radius:8px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--ring);font-size:14px}
+.pages a:hover{text-decoration:underline;text-underline-offset:4px}
+.sub a{color:inherit}
 .sub{color:var(--ink2);font-size:14px}
 .filters{display:flex;flex-wrap:wrap;gap:12px 24px;margin:20px 0}
 fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
@@ -64,7 +67,7 @@ th{font-weight:600}
 </head>
 <body>
 <main>
-<p><a class="back" href="./">← 回到儀表板</a></p>
+<nav class="pages" aria-label="其他頁面"><a href="./">← 儀表板</a><a href="meaning.html">數字的意義</a></nav>
 <h1>運動與睡眠完整數據</h1>
 <p class="sub" id="through">讀取數據中…</p>
 <form class="filters" id="filters">
@@ -91,13 +94,13 @@ th{font-weight:600}
 </section>
 <h2>心率</h2>
 <section class="grid">
-<article class="card wide"><h3>最低、安靜、平均、最高心率</h3><p class="sub">單位為每分鐘下數。最低和最高是這段期間量到的極值，安靜和平均是每天數值的平均</p><div class="plot" id="heart"></div><div class="key" id="heartKey"></div><p class="sub" id="heartNote">直線標示 2026 年 1 月下旬：我在那時開啟了手環的進階監測，量得比以前密集，平均心率因此少了約 13 下，安靜心率也少了約 4 下，前後不宜直接比較。</p></article>
+<article class="card wide"><h3>最低、安靜、平均、最高心率</h3><p class="sub">單位為每分鐘下數。最低和最高是這段期間量到的極值，安靜和平均是每天數值的平均。<a href="meaning.html#trip">這些心率代表什麼</a></p><div class="plot" id="heart"></div><div class="key" id="heartKey"></div><p class="sub" id="heartNote">直線標示 2026 年 1 月下旬：我在那時開啟了手環的進階監測，量得比以前密集，平均心率因此少了約 13 下，安靜心率也少了約 4 下，前後不宜直接比較。</p></article>
 <article class="card wide"><h3>安靜心率</h3><p class="sub">單獨放大來看，縱軸不從 0 開始。2026 年 1 月下旬的落差，大半來自開啟進階監測</p><div class="plot" id="rhr"></div></article>
 </section>
 <h2>睡眠</h2>
 <section class="grid">
 <article class="card wide"><h3>每晚平均睡眠</h3><p class="sub">不含小睡，單位為小時，虛線為成人建議的 7 小時，縱軸不從 0 開始</p><div class="plot" id="night"></div></article>
-<article class="card wide"><h3>睡眠階段比例</h3><p class="sub" id="stagesNote"></p><div class="share" id="share"></div><div class="plot" id="stages"></div><div class="key" id="stagesKey"></div></article>
+<article class="card wide"><h3>睡眠階段比例</h3><p class="sub" id="stagesNote"></p><div class="share" id="share"></div><div class="plot" id="stages"></div><div class="key" id="stagesKey"></div><p class="sub" style="margin-top:12px"><a href="meaning.html#night">深睡比例和睡眠心率代表什麼</a></p></article>
 <article class="card"><h3>睡滿 7 小時的晚上</h3><p class="sub">占有紀錄晚上的百分比</p><div class="plot" id="goal"></div></article>
 <article class="card"><h3>睡眠分數</h3><p class="sub">手環的評分，滿分 100</p><div class="plot" id="score"></div></article>
 </section>
